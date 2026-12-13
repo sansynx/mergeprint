@@ -1,0 +1,15 @@
+{
+  "name": "mergeprint",
+  "vars": { "FEATURED_LOGIN": "sansynx" },
+  "pages_build_output_dir": "dist",
+  "compatibility_date": "2026-12-08",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "REPORTS",
+        "class_name": "ReportStore",
+        "script_name": "mergeprint-store",
+      },
+    ],
+  },
+}

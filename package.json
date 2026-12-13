@@ -1,0 +1,32 @@
+{
+  "name": "oss-print",
+  "version": "1.0.0",
+  "description": "External GitHub pull request reports and shareable cards using Context.dev",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "start": "wrangler pages dev --port 3891",
+    "e2e": "node test/e2e.mjs",
+    "build": "node build.mjs",
+    "store": "wrangler dev -c cache.jsonc --port 8789",
+    "deploy": "npm run build && wrangler deploy -c cache.jsonc && wrangler pages deploy dist --branch main"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource/archivo-black": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
+    "@napi-rs/canvas": "^1.2.1",
+    "@resvg/resvg-wasm": "^2.6.2"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.2",
+    "wawoff2": "^2.0.1",
+    "wrangler": "^4.173.1"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true
+}

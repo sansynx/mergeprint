@@ -1,0 +1,15 @@
+node_modules/
+.cache/
+.env*
+*.key
+artifacts/
+.dev.vars*
+.wrangler/
+dist/
+*.log
+
+# Local design references and launch videos
+/taste/
+*.mp4
+*.mov
+*.webm

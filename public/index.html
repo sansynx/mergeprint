@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!--META-->
+    <meta name="theme-color" content="#f6f5ed" />
+    <link rel="apple-touch-icon" href="/touch.png" />
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <link
+      rel="preload"
+      href="/archivo.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body data-example="FEATURED_LOGIN">
+    <header>
+      <nav class="wrap">
+        <a href="/" class="brand"
+          ><img src="/mark.svg" alt="" width="37" height="37" />Mergeprint</a
+        >
+        <button class="help" data-dialog="about">
+          <span data-icon="info"></span>How it works
+        </button>
+        <button id="share" class="solid" data-dialog="sharing" disabled>
+          <span data-icon="share"></span>Share card
+        </button>
+      </nav>
+    </header>
+    <main class="wrap">
+      <noscript
+        ><p>
+          <!--SUMMARY-->
+          Enable JavaScript for charts and profile searches.
+        </p></noscript
+      >
+      <form id="lookup">
+        <div class="field">
+          <span data-icon="github"></span
+          ><input
+            id="handle"
+            aria-label="GitHub username or profile URL"
+            aria-describedby="notice"
+            placeholder="GitHub username or profile URL"
+            spellcheck="false"
+            autocomplete="off"
+            autocapitalize="none"
+            maxlength="256"
+            required
+          /><kbd>/</kbd>
+        </div>
+        <button class="action" type="submit">
+          Analyze <span data-icon="arrow"></span>
+        </button>
+      </form>
+      <p id="notice" role="status"></p>
+      <div id="report" hidden>
+        <section class="print" aria-label="All-time contribution summary">
+          <div class="landscape">
+            <div class="sun"></div>
+            <div class="ridge"></div>
+            <div class="identity">
+              <img id="portrait" width="96" height="96" alt="" />
+              <div class="bio">
+                <h1><a id="user" target="_blank" rel="noopener"></a></h1>
+                <div class="metadata">
+                  <span id="fullName"></span><span id="total"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="metrics"></div>
+        </section>
+        <div class="panels">
+          <section class="activity">
+            <div class="heading">
+              <h2>Merge activity</h2>
+              <label class="select"
+                ><select id="period" aria-label="Merge activity period">
+                  <option value="6">Last 6 months</option>
+                  <option value="12">Last 12 months</option>
+                  <option value="24">Last 24 months</option></select
+                ><span data-icon="down"></span
+              ></label>
+            </div>
+            <div id="plot"></div>
+          </section>
+          <section class="top">
+            <div class="heading">
+              <h2>Top repositories</h2>
+              <button class="all" data-dialog="repositories">
+                View all <span data-icon="right"></span>
+              </button>
+            </div>
+            <div id="leaders"></div>
+          </section>
+        </div>
+        <section class="history" id="history">
+          <div class="heading">
+            <h2>Pull requests</h2>
+            <div class="controls">
+              <div
+                id="filters"
+                role="group"
+                aria-label="Pull request status"
+              ></div>
+              <label class="select"
+                ><select id="sort" aria-label="Sort by activity date">
+                  <option value="latest">Latest first</option>
+                  <option value="oldest">Oldest first</option></select
+                ><span data-icon="down"></span
+              ></label>
+            </div>
+          </div>
+          <div id="rows"></div>
+          <div id="pages"></div>
+        </section>
+      </div>
+    </main>
+    <footer class="wrap">
+      <span>Mergeprint</span><span id="updated"></span
+      ><a href="https://www.context.dev/" target="_blank" rel="noopener"
+        >Powered by Context.dev <span data-icon="external"></span
+      ></a>
+    </footer>
+    <dialog id="about" aria-labelledby="aboutTitle">
+      <div class="heading">
+        <h2 id="aboutTitle">How it works</h2>
+        <button class="close" aria-label="Close" data-icon="close"></button>
+      </div>
+      <p class="intro">
+        Paste a GitHub profile to see pull requests opened in public
+        repositories owned by other people or organizations.
+      </p>
+      <dl class="key">
+        <div>
+          <dt><span data-icon="merged"></span>Merged</dt>
+          <dd>Accepted into the target branch.</dd>
+        </div>
+        <div>
+          <dt><span data-icon="open"></span>Open</dt>
+          <dd>Still in progress, including drafts.</dd>
+        </div>
+        <div>
+          <dt><span data-icon="closed"></span>Closed</dt>
+          <dd>Closed without a merge.</dd>
+        </div>
+      </dl>
+      <p>
+        Each PR counts once. The chart uses UTC merge dates. Rankings include
+        all three statuses.
+      </p>
+      <p class="fine">
+        Context.dev checks up to <span id="limit"></span> external PRs. Reports
+        with <span id="small-limit"></span> PRs or fewer stay fresh for
+        <span id="small-hours"></span> hours. Larger reports refresh after
+        <span id="large-hours"></span> hours on the next visit.
+      </p>
+    </dialog>
+    <dialog id="sharing" aria-labelledby="shareTitle">
+      <div class="heading">
+        <h2 id="shareTitle">Share card</h2>
+        <button class="close" aria-label="Close" data-icon="close"></button>
+      </div>
+      <div id="frame">
+        <img id="card" alt="Contribution card" width="1200" height="630" />
+      </div>
+      <div id="themes" role="group" aria-label="Card design"></div>
+      <div class="share-actions">
+        <button id="copy"><span data-icon="link"></span> Copy link</button
+        ><a id="download" class="solid"
+          ><span data-icon="download"></span>Download PNG</a
+        >
+      </div>
+      <p id="copied" role="status"></p>
+    </dialog>
+    <dialog id="repositories" aria-labelledby="repoTitle">
+      <div class="heading">
+        <h2 id="repoTitle">All repositories</h2>
+        <button class="close" aria-label="Close" data-icon="close"></button>
+      </div>
+      <div id="repoList"></div>
+    </dialog>
+  </body>
+</html>
