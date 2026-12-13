@@ -3,6 +3,7 @@ import {
   homeTitle,
   profileTitle,
   reportExpiry,
+  printName,
 } from "../public/common.js";
 import { discovery } from "../discovery.mjs";
 import { card } from "../card.mjs";
@@ -11,7 +12,7 @@ const policy =
   "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' https://github.com https://avatars.githubusercontent.com; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'";
 const safe = (s) =>
   s.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
-// During a rolling deployment, a Durable Object may still return the old schema.
+// During a rolling deployment, a Durable Object may still return the old schema
 async function readMeta(stub, address) {
   const result = await stub.fetch(address + "?meta");
   if (!result.ok) return null;
@@ -19,7 +20,7 @@ async function readMeta(stub, address) {
   report.expiresAt = reportExpiry(report);
   return report.expiresAt > Date.now() ? report : null;
 }
-function metadata(origin, path, profile, preview) {
+function metadata(origin, path, profile, preview, print) {
   const title = profile ? profileTitle(profile.login) : homeTitle;
   const description = profile
     ? "@" +
@@ -28,19 +29,23 @@ function metadata(origin, path, profile, preview) {
       profile.total +
       " external pull requests across " +
       profile.counts.repositories +
-      " public GitHub repositories. " +
+      " public GitHub repositories · " +
       profile.counts.merged +
       " merged, " +
       profile.counts.open +
       " open and " +
       profile.counts.closed +
-      " closed without merging."
-    : "See GitHub pull requests you opened in other people’s repositories. Explore merged, open and closed PRs, chart weekly merges and share your contribution card.";
+      " closed without merging"
+    : "Where did your code land? See your GitHub PRs in other people’s repos, explore weekly merges and share your open source stats";
   const canonical = origin + (profile ? "/" + profile.login : path);
   const img =
     origin +
     (profile
-      ? "/card/" + profile.login + ".png?v=" + profile.updated
+      ? "/card/" +
+        profile.login +
+        ".png?v=" +
+        profile.updated +
+        (print === "summit" ? "" : "&print=" + print)
       : "/social.png");
   const pairs = {
     description: description,
@@ -143,7 +148,7 @@ async function handle({ request, env, waitUntil }) {
   const docs = discovery(path, url.origin);
   if (docs) return docs;
   if (path === "/sitemap.xml") {
-    // Publish the featured example without exposing an index of visitors’ searches.
+    // Publish the featured example without exposing an index of visitors’ searches
     const featured = env.FEATURED_LOGIN.toLowerCase();
     const report = await readMeta(
       env.REPORTS.getByName("profile:" + featured),
@@ -165,17 +170,27 @@ async function handle({ request, env, waitUntil }) {
       ? env.ASSETS.fetch(request)
       : new Response("Profile not found", { status: 404 });
   const login = user.toLowerCase();
+  const print = printName(url.searchParams.get("print"));
   const stub = env.REPORTS.getByName("profile:" + login);
   const address = "https://store/" + login;
   if (api) {
     const headers = {};
+    const cacheKey = new Request(url.origin + "/api/" + login + "?snapshot=1");
+    if (!post) {
+      const cached = await caches.default.match(cacheKey);
+      if (cached && Number(cached.headers.get("X-Expires-At")) > Date.now()) {
+        const hit = new Response(cached.body, cached);
+        hit.headers.set("X-Report-Source", "edge");
+        return hit;
+      }
+    }
     if (post) {
       if (
         request.headers.get("origin") !== url.origin ||
         request.headers.get("x-mergeprint") !== "lookup"
       )
         return Response.json(
-          { error: "Start your lookup on Mergeprint." },
+          { error: "Start with a GitHub handle on Mergeprint" },
           { status: 403 },
         );
       const key =
@@ -189,7 +204,11 @@ async function handle({ request, env, waitUntil }) {
         const value = request.headers.get(key);
         if (value && value.length <= 2048) headers[key] = value;
       }
-      headers["X-Client"] = Array.from(new Uint8Array(bytes)).join("-");
+      headers["X-Client"] = Array.from(
+        new Uint8Array(bytes).slice(0, 12),
+        (b) => b.toString(16).padStart(2, "0"),
+      ).join("");
+      if (request.headers.get("X-Refresh") === "1") headers["X-Refresh"] = "1";
     }
     const result = await stub.fetch(address, {
       method: post ? "POST" : "GET",
@@ -197,7 +216,32 @@ async function handle({ request, env, waitUntil }) {
     });
     const response = new Response(result.body, result);
     response.headers.set("X-Robots-Tag", "noindex");
-    if (result.status === 429) response.headers.set("Retry-After", "600");
+    if (result.status === 429 && !response.headers.has("Retry-After"))
+      response.headers.set("Retry-After", "600");
+    if (
+      post &&
+      result.status === 200 &&
+      result.headers.get("X-Report-Cache") === "MISS"
+    ) {
+      await caches.default.delete(cacheKey).catch(() => false);
+    }
+    if (!post && result.status === 200 && request.method === "GET") {
+      const ttl = Math.min(
+        120,
+        Math.floor(
+          (Number(result.headers.get("X-Expires-At")) - Date.now()) / 1000,
+        ),
+      );
+      if (ttl > 0) {
+        response.headers.set(
+          "Cache-Control",
+          "public,max-age=0,s-maxage=" + ttl + ",must-revalidate",
+        );
+        waitUntil(
+          caches.default.put(cacheKey, response.clone()).catch(() => {}),
+        );
+      }
+    }
     return response;
   }
   const info = home ? null : await readMeta(stub, address);
@@ -208,14 +252,16 @@ async function handle({ request, env, waitUntil }) {
       url.origin +
         "/card/" +
         login +
-        ".png?print=2&size=" +
+        ".png?design=3&print=" +
+        print +
+        "&size=" +
         (hd ? "2x" : "1x") +
         "&v=" +
         info.updated,
     );
     const cached = await caches.default.match(key);
     if (cached) return cached;
-    const png = await card(info, hd, asset);
+    const png = await card(info, hd, asset, print);
     const ttl = Math.min(
       3600,
       Math.floor((info.expiresAt - Date.now()) / 1000),
@@ -229,7 +275,9 @@ async function handle({ request, env, waitUntil }) {
           (hd ? "attachment" : "inline") +
           '; filename="' +
           login +
-          '-mergeprint.png"',
+          "-mergeprint" +
+          (print === "summit" ? "" : "-" + print) +
+          '.png"',
       },
     });
     waitUntil(caches.default.put(key, result.clone()));
@@ -246,7 +294,7 @@ async function handle({ request, env, waitUntil }) {
       info.login +
       (info.available > info.total ? " · Latest " : " opened ") +
       info.total +
-      " external pull requests. " +
+      " external pull requests · " +
       info.counts.merged +
       " merged, " +
       info.counts.open +
@@ -254,13 +302,14 @@ async function handle({ request, env, waitUntil }) {
       info.counts.closed +
       " closed across " +
       info.counts.repositories +
-      " repositories. Saved " +
-      new Date(info.updated).toISOString().slice(0, 10) +
-      "."
-    : "Explore public pull requests to other people’s GitHub repositories.";
+      " repositories · Saved " +
+      new Date(info.updated).toISOString().slice(0, 10)
+    : "Explore public pull requests to other people’s GitHub repositories";
   const html = source
     .replace("<!--SUMMARY-->", safe(summary))
-    .replace("<!--META-->", () => metadata(url.origin, path, info, preview))
+    .replace("<!--META-->", () =>
+      metadata(url.origin, path, info, preview, print),
+    )
     .replace(
       'data-example="FEATURED_LOGIN"',
       'data-example="' + safe(env.FEATURED_LOGIN) + '"',
@@ -286,7 +335,7 @@ export async function onRequest(context) {
   } catch (e) {
     console.warn("Request failed", e.name);
     res = Response.json(
-      { error: "Mergeprint couldn’t open that report. Try again shortly." },
+      { error: "That report slipped away — give it another go" },
       { status: 503 },
     );
   }

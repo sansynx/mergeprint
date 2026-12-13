@@ -16,9 +16,37 @@ try {
       remove() {},
     };
   });
-  let step = 0;
+  let step = 0,
+    refreshes = 0;
   await page.route("**/api/*", async (route) => {
     const req = route.request();
+    if (req.url().endsWith("/api/updating")) {
+      const refresh = req.method() === "POST";
+      if (refresh) {
+        assert.equal(req.headers()["x-refresh"], "1");
+        refreshes++;
+      }
+      const total = refresh ? 15 : 10;
+      const updated = Date.now() - (refresh ? 0 : 2 * 86400000);
+      const rows = Array.from({ length: total }, (_, i) => ({
+        repo: "org/project",
+        number: i + 1,
+        state: "open",
+        title: "PR " + i,
+        date: new Date(updated).toISOString(),
+      }));
+      return route.fulfill({
+        json: {
+          login: "updating",
+          name: "",
+          avatar: 1,
+          sitekey: "test",
+          updated,
+          rows,
+          total,
+        },
+      });
+    }
     if (req.url().endsWith("/api/prolific")) {
       const updated = Date.UTC(2024, 7, 15);
       const rows = Array.from({ length: 10000 }, (_, index) => ({
@@ -79,7 +107,7 @@ try {
     }
     return route.fulfill({
       status: 404,
-      json: { error: "GitHub has no public profile for @missingsample." },
+      json: { error: "GitHub has no public profile for @missingsample" },
     });
   });
   await page.goto(base + "/" + name);
@@ -136,6 +164,16 @@ try {
     320,
   );
   assert.match(await page.locator(".bar small").last().textContent(), /Aug/);
+  await page.goto(base + "/updating");
+  await page.waitForSelector("#fresh:visible");
+  assert.equal(await page.locator("#total").textContent(), "10 external PRs");
+  await page.click("#refresh");
+  await page.waitForFunction(
+    () => document.querySelector("#total").textContent === "15 external PRs",
+  );
+  assert.equal(refreshes, 1);
+  assert.ok(await page.locator("#fresh").isHidden());
+  assert.match(await page.locator("#notice").innerText(), /5 more PRs/);
   await page.goto(base + "/expiring");
   await page.waitForSelector("#report:visible");
   await page.waitForSelector("#report", { state: "hidden" });
@@ -145,7 +183,7 @@ try {
   await page.waitForSelector("#welcome:visible");
   assert.ok(await page.locator("#verify").isHidden());
   console.log(
-    "Expiry, empty homepage, compact loader, newest 10k, snapshot dates, progress, max-length handle, empty report, reduced motion and missing profile passed.",
+    "Expiry, empty homepage, compact loader, newest 10k, snapshot dates, progress, max-length handle, empty report, reduced motion and missing profile passed",
   );
 } finally {
   await browser.close();

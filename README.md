@@ -1,42 +1,106 @@
 # Mergeprint
 
-[Open Mergeprint](https://mergeprint.pages.dev) to look up a GitHub username or profile URL. Each report covers pull requests the person authored in public repositories owned by other accounts, including organizations. Public visibility does not imply a particular software license.
+[Open Mergeprint](https://mergeprint.pages.dev) to see public GitHub pull requests authored in repositories owned by other accounts
 
-## Local development
+Paste a username or profile link, explore the merge chart, filter PRs and share a Summit, Relay or Tide print
 
-Use Node 24 and npm. Run `npm ci` and `npm run build`. Create a private dotenv file outside the repository with mode 0600. Set `CONTEXT_DEV_API_KEY`, `TURNSTILE_HOST=localhost`, and the [Cloudflare testing credentials](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) for `TURNSTILE_SITEKEY` and `TURNSTILE_SECRET` in that file. Keep the test pair local. Run the two Wrangler processes in separate terminals.
+## Run locally
+
+Use Node 24 and npm
+
+```sh
+npm ci
+npm run build
+```
+
+Keep a private dotenv file outside the repo with mode 0600
+
+Set `CONTEXT_DEV_API_KEY`, `TURNSTILE_HOST=localhost` and the [Cloudflare local testing pair](https://developers.cloudflare.com/turnstile/troubleshooting/testing/) for `TURNSTILE_SITEKEY` and `TURNSTILE_SECRET`
+
+Run these in separate terminals
 
 ```sh
 npm run store -- --env-file ~/.config/oss-print/local.env
 npm start
 ```
 
-The local Pages origin is http://localhost:3891. The private Worker uses port 8789 for local development. Wrangler automatically connects the Durable Object binding. Rebuild after changes to public assets. Local and production caches are independent.
+Open http://localhost:3891 and rebuild after changing public assets
 
-## Data and cost
+## Reports and refreshes
 
-Pages Functions handle routing, social metadata and PNG generation. The private Worker calls Context.dev Web Scrape for original JSON bytes from GitHub's public user and issue search endpoints. Avatars come directly from GitHub. No GitHub credentials are required. Report URLs and PNGs are public.
+- Mergeprint reads public GitHub search and profile data through Context, with avatars from GitHub
+- The newest 10,000 public external PRs by creation date form the report
+- Merged PRs use their merge date, unmerged closed PRs use their closing date and open PRs use their creation date
+- Charts use UTC through the snapshot date
+- Reads cost zero Context credits and never trigger a scrape
+- After 24 hours, **Update stats** lets a person request a new verified report
+- The old report stays available until the replacement is complete or the original 15-day deadline passes
+- A successful replacement starts a new 15-day window
+- The app caches a report for up to two minutes at an edge location, so another region may briefly show the prior version
+- The current edge entry is invalidated on a successful update
+- A fresh scan costs one profile lookup and one search per 100 PRs, with at least one search and some overlap for tied timestamps
+- The 10,000 PR simulation uses 102 requests · See [Context credits](https://docs.context.dev/account/credits)
 
-Each PR contributes to one state. Ordering uses the merge date for merged PRs, close date for unmerged closed PRs and creation date for open PRs, including drafts. The graph uses UTC and ends at the report date. If a profile exceeds 10,000 external PRs, the newest 10,000 by creation time form the entire report. Sorting only changes their display order. Its six-month view groups merges by week. Longer ranges group by month. Rankings count all states.
+## Storage and limits
 
-A fresh app-cache hit costs zero Context credits. A cold lookup normally uses one scrape for the profile and one per 100 results, including one search for an empty profile. Searches overlap the last second when crossing a 1,000-result window so tied creation times are retained. A 10,000-PR simulation used 102 requests. Retries or unusually large timestamp ties can increase consumption. Actual successful scrape charges come from Context response metadata. See [Context pricing](https://docs.context.dev/account/credits).
+The private Worker holds only the public fields used in reports, lookup progress, temporary errors and budget counters
 
-Each profile has a SQLite-backed Durable Object. A GET only reads stored reports. For a missing profile, a same-origin POST starts a lookup after the Worker verifies a managed Turnstile challenge against the hostname, action and username. A short-lived continuation token lets the browser finish the lookup in small batches. In-flight requests share progress. An interrupted lookup can resume within an hour. A complete, deduplicated report lasts 15 days from creation. Reads and redeployments preserve that deadline. The Durable Object schedules a cleanup alarm and checks expiry on access. The alarm deletes the report, its metadata and all PR batches. Once the snapshot expires, the next verified lookup builds a new report. The homepage presents a search prompt if its example expires. Negative lookups are cached for one hour and transient failures for one minute.
+SQLite-backed Durable Objects reuse completed reports in memory and schedule cleanup alarms
 
-The site serves a WebP hero and 1200 × 630 social previews. Append `?size=2x` to a profile's PNG URL to download a 2400 × 1260 image. The share link opens the complete saved report.
+| Data | Lifetime |
+| --- | --- |
+| Report and PR rows | 15 days after a successful lookup |
+| Unfinished batches and continuation ticket | One hour from the last batch |
+| Missing profile or organization | One hour |
+| Temporary lookup error | One minute |
+| Rotating client counter | Current ten-minute window |
+| Shared request counter | Current UTC day |
 
-## Search and agent discovery
+The Worker checks Turnstile hostname, action and username before paid work and shares in-flight progress
 
-Saved profiles include a canonical URL, structured report data, social preview tags and a direct JSON link. The sitemap lists the homepage and the featured report while available. It does not publish a list of visitor lookups. Agents can read [llms.txt](https://mergeprint.pages.dev/llms.txt) and the [OpenAPI description](https://mergeprint.pages.dev/openapi.json). GET requests for missing reports never spend credits. The interactive lookup flow requires verification.
+The default limits in `cache.jsonc` allow 12 verification attempts per minute per client at a location, 12 new lookup starts per ten-minute window per client and 1,000 reserved upstream requests per UTC day across the site
 
-## Configuration and deployment
+## Sharing and discovery
 
-The existing installation uses the mergeprint Pages project and mergeprint-store Worker. The latter has no public routes. Set its secret with `npx wrangler secret put CONTEXT_DEV_API_KEY -c cache.jsonc` when rotating. Configure a managed Turnstile widget for the public hostname. Set its public site key and exact hostname in cache.jsonc and run `npx wrangler secret put TURNSTILE_SECRET -c cache.jsonc`. Neither secret belongs in Pages or the client bundle. The Worker has a shared limit of 1,000 upstream requests per UTC day and 12 lookup starts per client per ten-minute window. Set PER_DAY and PER_CLIENT in cache.jsonc. The featured user is set in wrangler.jsonc. The PR limit and report lifetime live in public/common.js.
+Use a profile link for the whole report or download a 2400 × 1260 PNG
 
-Run `npm run deploy` to build and publish both services to the configured Cloudflare account. Deploy the Worker first if deploying manually, then upload dist with Pages Functions from the project root. Cloudflare provisions the storage using the migration in cache.jsonc.
+The optional print parameter selects the artwork in social previews
 
-## Tests
+Saved reports include canonical links, structured data and a JSON alternate
 
-Run `npm test` for offline checks. The storage suite runs a local Durable Object with simulated upstream responses and an accelerated expiry. With Chrome installed and both local processes running, run `npm run e2e`, `node test/states.mjs`, `node test/discovery.mjs` and `node test/screens.mjs`. Run `npx playwright install webkit firefox` and `node test/devices.mjs` for the three-engine layout suite. Override BASE_URL to check a deployed site. Browser tests can consume credits on cache misses. Screenshots and downloads go to artifacts/. The simulated large-history test makes no network calls.
+The sitemap lists the homepage and current featured example without publishing a search directory
+
+Agents can read [llms.txt](https://mergeprint.pages.dev/llms.txt) and the [OpenAPI schema](https://mergeprint.pages.dev/openapi.json)
+
+## Checks
+
+Install Chrome and run the browser tests with both local services running and the example reports saved
+
+```sh
+npm test
+npx playwright install webkit firefox
+npm run e2e
+node test/states.mjs
+node test/devices.mjs
+node test/prints.mjs
+node test/discovery.mjs
+node test/screens.mjs
+```
+
+Set `BASE_URL` to check a deployment · Artifacts stay in the ignored artifacts directory
+
+## Deploy
+
+Set the public Turnstile site key and allowed hostname in `cache.jsonc`
+
+Use Wrangler secret prompts to configure the private Worker
+
+```sh
+npx wrangler secret put CONTEXT_DEV_API_KEY -c cache.jsonc
+npx wrangler secret put TURNSTILE_SECRET -c cache.jsonc
+npm run deploy
+```
+
+The deploy script builds the assets, publishes the private Worker and uploads the Pages production branch
 
 [Artwork](ART.md)

@@ -59,3 +59,7 @@ export function selectRows(rows, filter, order) {
   const result = rows.filter((r) => filter === "all" || filter === r.state);
   return order === "oldest" ? result.reverse() : result;
 }
+
+export const REFRESH_MS = 24 * 60 * 60 * 1000;
+export const prints = ["summit", "relay", "tide"];
+export const printName = (name) => (prints.includes(name) ? name : prints[0]);

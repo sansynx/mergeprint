@@ -36,7 +36,7 @@
         ><h1>Mergeprint · GitHub contributions</h1>
         <p>
           <!--SUMMARY-->
-          Enable JavaScript for charts and profile searches.
+          Enable JavaScript for charts and profile searches
         </p></noscript
       >
       <form id="lookup">
@@ -58,19 +58,34 @@
           Analyze <span data-icon="arrow"></span>
         </button>
       </form>
-      <div id="verify" hidden></div>
+      <dialog id="challenge" aria-labelledby="challengeTitle">
+        <button
+          class="close"
+          aria-label="Cancel verification"
+          data-icon="close"
+        ></button>
+        <h2 id="challengeTitle" tabindex="-1" autofocus>Quick check</h2>
+        <p id="verify-copy"></p>
+        <div id="verify" hidden></div>
+      </dialog>
       <div class="feedback">
         <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
         <p id="notice" role="status"></p>
       </div>
       <section id="welcome" hidden>
-        <h1>Beyond your own repos.</h1>
+        <h1>Beyond your own repos</h1>
         <p>
           Enter a GitHub username to see where your pull requests landed, what’s
-          still open and which projects you’ve contributed to.
+          still open and which projects you’ve contributed to
         </p>
       </section>
       <div id="report" hidden>
+        <div id="fresh" hidden>
+          <span></span
+          ><button id="refresh" type="button">
+            Update stats <span data-icon="refresh"></span>
+          </button>
+        </div>
         <p id="coverage" hidden></p>
         <section class="print" aria-label="Contribution summary">
           <div class="landscape">
@@ -145,44 +160,45 @@
         <button class="close" aria-label="Close" data-icon="close"></button>
       </div>
       <p class="intro">
-        Paste a GitHub profile to see pull requests opened in public
-        repositories owned by other people or organizations.
+        Drop in a GitHub handle to see the PRs they opened in other people’s
+        repos, including team projects
       </p>
       <dl class="key">
         <div>
           <dt><span data-icon="merged"></span>Merged</dt>
-          <dd>Accepted into the target branch.</dd>
+          <dd>Made it into the project</dd>
         </div>
         <div>
           <dt><span data-icon="open"></span>Open</dt>
-          <dd>Still in progress, including drafts.</dd>
+          <dd>Still in play, including drafts</dd>
         </div>
         <div>
           <dt><span data-icon="closed"></span>Closed</dt>
-          <dd>Closed without a merge.</dd>
+          <dd>Closed without merging</dd>
         </div>
       </dl>
-      <p>
-        Each PR counts once. The chart uses UTC merge dates. Rankings include
-        all three statuses.
-      </p>
+      <p>Every PR counts once · The chart follows merge dates in UTC</p>
       <p class="fine">
-        Reports stay available for <span id="retention"></span> days from the
-        first lookup. Opening a saved report uses no credits. After it expires,
-        a new lookup checks GitHub again. For larger profiles, we include the
-        newest <span id="limit"></span> PRs by creation date.
+        Shipped more code? Update your stats after 24 hours · Saved reports last
+        <span id="retention"></span> days and include up to the latest
+        <span id="limit"></span> PRs by creation date
       </p>
     </dialog>
     <dialog id="sharing" aria-labelledby="shareTitle">
       <div class="heading">
-        <h2 id="shareTitle">Share report</h2>
+        <h2 id="shareTitle">Pick your print</h2>
         <button class="close" aria-label="Close" data-icon="close"></button>
       </div>
       <div id="frame">
         <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
         <img id="card" alt="Contribution card" width="1200" height="630" />
       </div>
-      <p class="share-note">Share the full report or save a 2400 × 1260 PNG.</p>
+      <div id="editions" role="group" aria-label="Card style">
+        <button data-print="summit"><span></span>Summit</button>
+        <button data-print="relay"><span></span>Relay</button>
+        <button data-print="tide"><span></span>Tide</button>
+      </div>
+      <p class="share-note">Share your stats or save a 2400 × 1260 PNG</p>
       <div class="share-actions">
         <button id="copy"><span data-icon="link"></span> Copy link</button
         ><a id="download" class="solid"

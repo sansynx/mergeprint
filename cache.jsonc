@@ -8,6 +8,9 @@
     "bindings": [{ "name": "REPORTS", "class_name": "ReportStore" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ReportStore"] }],
+  "ratelimits": [
+    {"name":"CHECKS","namespace_id":"572417","simple":{"limit":12,"period":60}}
+  ],
   "vars": {
     "TURNSTILE_SITEKEY": "0x4AAAAAAGtsO9XRXGaVk0va",
     "TURNSTILE_HOST": "mergeprint.pages.dev",

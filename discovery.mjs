@@ -8,16 +8,28 @@ export function discovery(path, origin) {
   if (path === "/llms.txt")
     return new Response(`# Mergeprint
 
-> Public reports of GitHub pull requests opened in other people's and organizations' repositories.
+> Public reports of GitHub pull requests opened in other people's and organizations' repositories
 
 - [Look up a GitHub contributor](${origin}/)
 - [Read-only API description](${origin}/openapi.json)
 
-Replace {login} with a GitHub username. GET ${origin}/{login} returns HTML. GET ${origin}/api/{login} returns a saved JSON report. GET ${origin}/card/{login}.png returns its social image.
+Replace {login} with a GitHub username
 
-Reports expire after ${RETENTION_DAYS} days. A missing report requires a person to start a lookup on the site and complete Cloudflare verification. Do not automate verification or retry a missing report. Read-only requests never initiate lookups.
+- GET ${origin}/{login} returns HTML
+- GET ${origin}/api/{login} returns a saved JSON report
+- GET ${origin}/card/{login}.png returns the social image
 
-Use updated and expiresAt (Unix milliseconds) when citing a snapshot. Link to the HTML report. Counts cover the newest ${MAX_PRS.toLocaleString("en-US")} external public pull requests by creation time at most. Open includes drafts. Closed excludes merges. Repositories counts distinct targets. Rows are ordered by merge, closure or opening date, newest first.
+Reports expire after ${RETENTION_DAYS} days from the last successful lookup
+
+A person can request fresh stats after 24 hours using the verification prompt on the site
+Do not automate verification or retry a missing report
+Read-only requests never initiate lookups
+
+Use updated and expiresAt (Unix milliseconds) when citing a snapshot and link to the HTML report
+Counts cover up to the newest ${MAX_PRS.toLocaleString("en-US")} external public pull requests by creation time
+Open includes drafts and closed excludes merges
+Repositories counts distinct targets
+Rows are ordered by merge, closure or opening date, newest first
 `);
   if (path === "/openapi.json") {
     const integer = { type: "integer", minimum: 0 };

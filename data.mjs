@@ -8,7 +8,7 @@ export class LookupError extends Error {
 const unavailable = () =>
   new LookupError(
     503,
-    "Couldn’t load the full GitHub history. Try again shortly.",
+    "GitHub missed a few pages — give it another go in a minute",
   );
 export function summarize(login, items) {
   const seen = new Set();
@@ -40,9 +40,14 @@ export function summarize(login, items) {
   }
   return rows;
 }
-// Each step fits a short-lived request. The browser continues with a new
-// request after the server commits the batch and its cursor together.
-export async function advance(input, previous, request) {
+// Each step fits a short-lived request — The browser continues with a new
+// request after the server commits the batch and its cursor together
+export async function advance(
+  input,
+  previous,
+  request,
+  reserve = async () => {},
+) {
   const cursor = previous
     ? { ...previous }
     : { page: 1, received: 0, credits: 0, until: "", parts: 0 };
@@ -52,20 +57,19 @@ export async function advance(input, previous, request) {
     if (body.message === "Not Found" && path.startsWith("users/"))
       throw new LookupError(
         404,
-        "GitHub has no public profile for @" +
+        "No sign of @" +
           input +
-          ". Check the spelling or paste the profile link.",
+          " on GitHub — check the spelling or paste their profile link",
       );
     return body;
   }
   if (!previous) {
+    await reserve(1);
     const profile = await read("users/" + input);
     if (profile.type === "Organization")
       throw new LookupError(
         422,
-        "@" +
-          input +
-          " is an organization. Paste a contributor’s profile to see their pull requests.",
+        "@" + input + " is an organization — try a teammate’s GitHub handle",
       );
     if (
       profile.type !== "User" ||
@@ -115,13 +119,14 @@ export async function advance(input, previous, request) {
         Math.ceil((cursor.total - cursor.received) / 100),
       )
     : 1;
+  await reserve(pages);
   let rows = (
     await Promise.all(
       Array.from({ length: pages }, (_, i) => search(cursor.page + i)),
     )
   ).flat();
   if (cursor.total && rows.length === 0) throw unavailable();
-  // Search is creation-descending. Crop only the last page, before display sorting.
+  // Search is creation-descending — Crop only the last page, before display sorting
   if (cursor.available > cursor.total)
     rows = rows.slice(0, cursor.total - cursor.received);
   cursor.page += pages;
@@ -129,7 +134,7 @@ export async function advance(input, previous, request) {
   if (cursor.received + rows.length < cursor.total) {
     if (rows.length !== pages * 100) throw unavailable();
     if (cursor.page === 11) {
-      // Include the last second again so simultaneous PRs never straddle search windows.
+      // Include the last second again so simultaneous PRs never straddle search windows
       const last = rows.reduce(
         (old, r) => (old < r.created ? old : r.created),
         rows[0].created,

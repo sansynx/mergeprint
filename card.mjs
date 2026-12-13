@@ -1,3 +1,4 @@
+import { palette } from "./prints.mjs";
 import { Resvg, initWasm } from "@resvg/resvg-wasm";
 import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 
@@ -20,10 +21,10 @@ async function image(res) {
     base64(new Uint8Array(await res.arrayBuffer()))
   );
 }
-export async function card(info, hd, asset) {
+export async function card(info, hd, asset, style = "summit") {
   ready ??= initWasm(wasm);
   const [background, avatar, font] = await Promise.all([
-    asset(hd ? "/print-hd.png" : "/print.png").then(image),
+    asset("/print-" + style + (hd ? "-hd" : "") + ".png").then(image),
     fetch("https://avatars.githubusercontent.com/u/" + info.avatar + "?s=360", {
       signal: AbortSignal.timeout(4000),
     })
@@ -32,7 +33,7 @@ export async function card(info, hd, asset) {
     asset("/display.ttf").then((r) => r.arrayBuffer()),
     ready,
   ]);
-  const fg = "#141410";
+  const fg = palette[style].ink;
   const text = (value, x, y, size, fill = fg, anchor = "start") =>
     '<text x="' +
     x +
@@ -48,7 +49,7 @@ export async function card(info, hd, asset) {
     value +
     "</text>";
   const login = info.login;
-  // Balance long handles across lines without clipping the art or the PR count.
+  // Balance long handles across lines without clipping the art or the PR count
   const lines =
     login.length <= 15
       ? [login]
@@ -106,7 +107,7 @@ export async function card(info, hd, asset) {
           150 + i * 300,
           518,
           Math.min(105, Math.floor(345 / String(info.counts[k]).length)),
-          fg,
+          i === 0 && style === "relay" ? palette[style].paper : fg,
           "middle",
         ),
       )

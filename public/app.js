@@ -5,6 +5,8 @@ import {
   MAX_PRS,
   RETENTION_DAYS,
   reportExpiry,
+  REFRESH_MS,
+  printName,
   selectRows,
   stats,
   parseLogin,
@@ -12,6 +14,7 @@ import {
 } from "./common.js";
 const $ = (s) => document.querySelector(s);
 const icons = {
+  refresh: '<path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/>',
   github:
     '<path fill="currentColor" stroke="none" d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.13c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.7 0-1.26.45-2.29 1.19-3.09-.12-.3-.52-1.47.11-3.05 0 0 .97-.31 3.16 1.18a11 11 0 0 1 5.76 0c2.19-1.49 3.16-1.18 3.16-1.18.63 1.58.23 2.75.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.43-2.69 5.4-5.25 5.69.41.36.78 1.06.78 2.14v3.14c0 .31.21.67.79.56A11.5 11.5 0 0 0 12 .7Z"/>',
   info: '<circle cx="12" cy="12" r="9.5"/><path d="M12 11v6m0-10v.3"/>',
@@ -69,7 +72,7 @@ function drawChart() {
   );
   if (!bins.some((b) => b.count)) {
     $("#plot").innerHTML =
-      '<div class="grid empty">No merges in this period.</div>';
+      '<div class="grid empty">No merges here yet — try a wider range</div>';
     return;
   }
   const max = Math.max(...bins.map((b) => b.count), 1);
@@ -137,7 +140,7 @@ function repoLinks(pairs) {
           (n === 1 ? "" : "s") +
           "</em></b></a>",
       )
-      .join("") || "<p>No external repositories yet.</p>"
+      .join("") || "<p>No outside repos yet</p>"
   );
 }
 function drawRows() {
@@ -182,7 +185,7 @@ function drawRows() {
       .join("") ||
     "<p>No " +
       (filter === "all" ? "external" : filter) +
-      " pull requests yet.</p>";
+      " pull requests yet</p>";
   $("#pages").innerHTML =
     items.length <= 10
       ? ""
@@ -198,7 +201,22 @@ function drawRows() {
         (start + 10 >= items.length ? "disabled" : "") +
         ">Next</button>";
 }
-let expiry;
+let expiry,
+  freshTimer,
+  loadedAt = 0;
+function showFresh() {
+  clearTimeout(freshTimer);
+  const remaining = profile ? profile.updated + REFRESH_MS - Date.now() : 0;
+  $("#fresh").hidden = !profile || remaining > 0;
+  if (!profile) return;
+  if (remaining > 0) freshTimer = setTimeout(showFresh, remaining + 20);
+  else
+    $("#fresh span").textContent =
+      "Shipped more since " +
+      date(profile.updated, { month: "short", day: "numeric" }) +
+      "?";
+}
+$("#refresh").onclick = () => load(profile.login.toLowerCase(), true, true);
 function expireReport() {
   if (!profile?.expiresAt || profile.expiresAt > Date.now()) return;
   profile = undefined;
@@ -208,8 +226,7 @@ function expireReport() {
   $("#updated").textContent = "";
   if (!$("form").hasAttribute("aria-busy")) {
     notice.className = "saved";
-    notice.textContent =
-      "This report expired. Enter a GitHub profile for a fresh lookup.";
+    notice.textContent = "Your print expired — pop in a handle for a fresh one";
   }
 }
 window.addEventListener("pageshow", expireReport);
@@ -217,6 +234,8 @@ document.addEventListener("visibilitychange", expireReport);
 function draw(data) {
   data.expiresAt = reportExpiry(data);
   profile = data;
+  loadedAt = Date.now();
+  showFresh();
   clearTimeout(expiry);
   if (data.expiresAt)
     expiry = setTimeout(expireReport, Math.max(0, data.expiresAt - Date.now()));
@@ -239,7 +258,7 @@ function draw(data) {
       rows.length.toLocaleString("en-US") +
       " of " +
       data.available.toLocaleString("en-US") +
-      " external PRs, by creation date. All statistics use this selection."
+      " external PRs by creation date · All stats use this selection"
     : "";
   $(".metrics").innerHTML = Object.entries(counts)
     .map(
@@ -311,15 +330,17 @@ function saved(data) {
         : age < 60
           ? age + " min ago"
           : Math.floor(age / 60) + "h ago";
-  return "@" + data.login + " · Saved report from " + when + " · 0 new credits";
+  return "@" + data.login + " · Saved " + when + " · 0 new credits";
 }
-async function load(login, push = false) {
+async function load(login, push = false, refresh = false) {
+  const previous = profile?.total;
+  $("#refresh").disabled = true;
   request?.abort();
   $("#welcome").hidden = true;
   const current = (request = new AbortController());
   input.removeAttribute("aria-invalid");
   notice.className = "loading";
-  notice.textContent = "Checking for a saved report for @" + login + "…";
+  notice.textContent = "Checking for a saved report for @" + login;
   $("form").setAttribute("aria-busy", "true");
   const signal = current.signal;
   const path = "/api/" + login;
@@ -327,15 +348,21 @@ async function load(login, push = false) {
     let data,
       hit = false;
     if (
+      !refresh &&
+      Date.now() - loadedAt < 120000 &&
       profile?.login.toLowerCase() === login &&
       (!profile.expiresAt || profile.expiresAt > Date.now())
     ) {
       data = profile;
       hit = true;
     } else {
-      let res = await fetch(path, { signal });
-      data = await res.json();
-      hit = res.ok;
+      let res;
+      if (refresh && profile?.sitekey) data = profile;
+      else {
+        res = await fetch(path, { signal });
+        data = await res.json();
+        hit = res.ok && !refresh;
+      }
       if (!hit) {
         if (!push && location.pathname === "/") {
           notice.textContent = "";
@@ -343,14 +370,12 @@ async function load(login, push = false) {
           $("#welcome").hidden = false;
           return;
         }
-        if (!data.absent)
+        if (!data.absent && !refresh)
           return fail(
-            data.error ||
-              "The report store is unavailable. Try again in a minute.",
+            data.error || "The report took a detour — try again in a minute",
           );
-        notice.className = "checking";
-        notice.textContent =
-          "One quick check before we look up @" + login + ".";
+        notice.className = "loading";
+        notice.textContent = "Getting ready for @" + login;
         let token;
         try {
           token = await verify(login, data.sitekey, signal);
@@ -359,7 +384,7 @@ async function load(login, push = false) {
           return;
         }
         notice.className = "loading";
-        notice.textContent = "Finding public pull requests by @" + login + "…";
+        notice.textContent = "Finding public pull requests by @" + login;
         let ticket;
         while (true) {
           res = await fetch(path, {
@@ -367,6 +392,7 @@ async function load(login, push = false) {
             signal,
             headers: {
               "X-Mergeprint": "lookup",
+              ...(refresh ? { "X-Refresh": "1" } : {}),
               ...(ticket
                 ? { "X-Continuation": ticket }
                 : { "X-Turnstile": token }),
@@ -382,7 +408,7 @@ async function load(login, push = false) {
           }
           if (data.waiting) {
             notice.textContent =
-              "A report for @" + login + " is already in progress. Joining it…";
+              "A report for @" + login + " is already cooking — joining in";
             await new Promise((resolve) => setTimeout(resolve, 1200));
           } else
             notice.textContent =
@@ -407,20 +433,31 @@ async function load(login, push = false) {
           data.login +
           " · " +
           data.total +
-          " external PRs verified · " +
+          " external PRs · " +
           data.credits +
           " Context credits"
       : "";
+    if (refresh) {
+      const delta = data.total - previous;
+      notice.textContent = hit
+        ? "You’re all caught up"
+        : delta > 0
+          ? "Nice — " +
+            delta +
+            " more PR" +
+            (delta === 1 ? "" : "s") +
+            " on your print!"
+          : "All caught up — " + data.total + " PRs on your print";
+    }
     if (data !== profile || $("#report").hidden) draw(data);
   } catch {
     if (!signal.aborted)
-      fail(
-        "The connection dropped while loading @" +
-          login +
-          ". Submit again to resume.",
-      );
+      fail("Lost the connection to @" + login + " — give it another go");
   } finally {
-    if (current === request) $("form").removeAttribute("aria-busy");
+    if (current === request) {
+      $("form").removeAttribute("aria-busy");
+      $("#refresh").disabled = false;
+    }
   }
 }
 function route() {
@@ -432,16 +469,14 @@ function route() {
   $("dialog[open]")?.close();
   $("#share").disabled = true;
   if (login) load(login);
-  else fail("Enter a GitHub username or profile URL.");
+  else fail("Pop in a GitHub handle or profile link");
 }
 $("form").onsubmit = (e) => {
   e.preventDefault();
   const login = parseLogin(input.value);
   if (!login) {
     request?.abort();
-    return fail(
-      "Enter a GitHub username or profile URL, with no repository name.",
-    );
+    return fail("Just the handle or profile link — leave the repo out");
   }
   load(login, true);
 };
@@ -502,6 +537,13 @@ document.querySelectorAll("dialog").forEach((dialog) => {
       dialog.close();
   };
 });
+let edition = printName(new URL(location.href).searchParams.get("print"));
+$("#editions").onclick = (e) => {
+  const option = e.target.closest("[data-print]");
+  if (!option || option.dataset.print === edition) return;
+  edition = printName(option.dataset.print);
+  showCard();
+};
 const frame = $("#frame"),
   preview = $("#card"),
   download = $("#download");
@@ -510,7 +552,15 @@ function showCard() {
   frame.setAttribute("aria-busy", "true");
   download.removeAttribute("href");
   download.setAttribute("aria-disabled", "true");
-  const path = "/card/" + profile.login + ".png?v=" + profile.updated;
+  for (const el of document.querySelectorAll("[data-print]"))
+    el.setAttribute("aria-pressed", el.dataset.print === edition);
+  const path =
+    "/card/" +
+    profile.login +
+    ".png?v=" +
+    profile.updated +
+    "&print=" +
+    edition;
   preview.onload = () => {
     frame.removeAttribute("aria-busy");
     download.href = path + "&size=2x";
@@ -519,18 +569,23 @@ function showCard() {
   preview.onerror = () => {
     frame.removeAttribute("aria-busy");
     $("#copied").textContent =
-      "The image didn’t load. You can still copy the full report link.";
+      "The card got stuck — you can still share the link";
   };
   preview.src = path;
   preview.alt = "External pull request report for " + profile.login;
-  download.download = profile.login + "-mergeprint.png";
+  download.download = profile.login + "-mergeprint-" + edition + ".png";
   $("#native-share").hidden = !navigator.share;
 }
-const profileUrl = () => location.origin + "/" + profile.login;
+const profileUrl = () =>
+  location.origin +
+  "/" +
+  profile.login +
+  (edition === "summit" ? "" : "?print=" + edition);
 $("#copy").onclick = async () => {
   try {
     await navigator.clipboard.writeText(profileUrl());
-    $("#copied").textContent = "Full report link copied for @" + profile.login;
+    $("#copied").textContent =
+      "Ready to share! Link copied for @" + profile.login;
   } catch {
     $("#copied").textContent = profileUrl();
   }
@@ -549,17 +604,17 @@ $("#native-share").onclick = async () => {
         profile.rows.length +
         " external PRs across " +
         repositories +
-        " repositories. " +
+        " repositories · " +
         merged +
         " merged, " +
         open +
         " open, " +
         closed +
-        " closed.",
+        " closed",
     });
   } catch (e) {
     if (e.name !== "AbortError")
-      $("#copied").textContent = "Copy the report link to share this profile.";
+      $("#copied").textContent = "Grab the link to share your print";
   }
 };
 input.addEventListener("input", () => {

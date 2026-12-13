@@ -1312,3 +1312,108 @@ dialog p {
     font-size: 13px;
   }
 }
+#challenge {
+  width: min(380px, 94vw);
+  text-align: center;
+  padding: 32px 14px 26px;
+}
+#challenge::backdrop {
+  background: rgb(20 20 16 / 46%);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+#challenge h2 {
+  outline: none;
+  padding: 0 24px;
+  font-size: 23px;
+  letter-spacing: -0.045em;
+}
+#challenge .close {
+  right: 6px;
+  top: 6px;
+}
+#challenge p {
+  margin: 9px auto 21px;
+  font-size: 15px;
+  line-height: 1.35;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+#challenge #verify {
+  margin: 0;
+}
+#fresh:not([hidden]) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 15px;
+  text-align: center;
+  margin: 0 0 20px;
+}
+#refresh {
+  gap: 5px;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  min-height: 40px;
+}
+#refresh:hover {
+  background: var(--hot);
+}
+#editions {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 18px 0 12px;
+}
+#editions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: var(--rule);
+  height: 48px;
+  font-size: 15px;
+  font-weight: 700;
+}
+#editions button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 3px 3px var(--hot);
+}
+#editions button span {
+  width: 26px;
+  height: 22px;
+  background:
+    radial-gradient(circle at 50% 45%, var(--hot) 0 38%, transparent 40%),
+    #fff9e8;
+  border: 1px solid;
+}
+#editions [data-print="relay"] span {
+  background: repeating-linear-gradient(-45deg, #c1ff59 0 3px, #101b1a 3px 6px);
+}
+#editions [data-print="tide"] span {
+  background: repeating-radial-gradient(
+    circle at 15% 115%,
+    #192460 0 3px,
+    #94b1ff 3px 6px
+  );
+}
+@media (max-width: 520px) {
+  #editions {
+    gap: 6px;
+    margin-top: 12px;
+  }
+  #editions button {
+    font-size: 13px;
+    gap: 4px;
+    padding: 0 1px;
+    height: 42px;
+  }
+  #editions button span {
+    width: 16px;
+    height: 16px;
+  }
+}

@@ -13,7 +13,7 @@ function loadWidget() {
         script.remove();
         reject(
           new Error(
-            "Verification couldn't load. Check your connection or content blocker.",
+            "Cloudflare couldn’t load — check your connection and try again",
           ),
         );
       };
@@ -26,24 +26,32 @@ export async function verify(login, sitekey, signal) {
   await loadWidget();
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
+    const dialog = document.getElementById("challenge");
+    document.getElementById("verify-copy").textContent =
+      "Let’s get @" + login + " on the board";
     mount.hidden = false;
+    dialog.showModal();
+    document.getElementById("challengeTitle").focus();
     let widget;
     const stop = () => {
       signal.removeEventListener("abort", abort);
       if (widget !== undefined) window.turnstile.remove(widget);
       mount.hidden = true;
+      dialog.removeEventListener("close", cancel);
+      dialog.close();
     };
+    const cancel = () => {
+      stop();
+      reject(new Error("Lookup paused — come back anytime"));
+    };
+    dialog.addEventListener("close", cancel);
     const abort = () => {
       stop();
       reject(signal.reason);
     };
     const fail = () => {
       stop();
-      reject(
-        new Error(
-          "The Cloudflare check didn’t finish. Submit @" + login + " again.",
-        ),
-      );
+      reject(new Error("That check didn’t land — try @" + login + " again"));
     };
     signal.addEventListener("abort", abort, { once: true });
     try {

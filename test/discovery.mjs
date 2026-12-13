@@ -69,7 +69,7 @@ try {
     /noindex/,
   );
   console.log(
-    "No-JS metadata, canonical URLs, social PNGs, JSON-LD, agent links, robots and sitemap passed.",
+    "No-JS metadata, canonical URLs, social PNGs, JSON-LD, agent links, robots and sitemap passed",
   );
 } finally {
   await browser.close();

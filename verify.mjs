@@ -18,7 +18,7 @@ export async function verifyLookup(token, login, env, send = fetch) {
   if (!result.ok) return false;
   const answer = await result.json();
   if (!answer.success) return false;
-  // Cloudflare's local testing widget returns synthetic hostname, action and cdata.
+  // Cloudflare's local testing widget returns synthetic hostname, action and cdata
   if (
     env.TURNSTILE_HOST === "localhost" &&
     env.TURNSTILE_SITEKEY === "1x00000000000000000000AA"
