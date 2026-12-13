@@ -7,11 +7,44 @@ try {
   const page = await browser.newPage({ viewport: { width: 320, height: 750 } });
   const base = process.env.BASE_URL || "http://localhost:3891";
   const name = "W".repeat(39);
+  await page.addInitScript(() => {
+    window.turnstile = {
+      render(element, options) {
+        setTimeout(() => options.callback("test"), 100);
+        return "widget";
+      },
+      remove() {},
+    };
+  });
   let step = 0;
   await page.route("**/api/*", async (route) => {
     const req = route.request();
+    if (req.url().endsWith("/api/prolific")) {
+      const updated = Date.UTC(2024, 7, 15);
+      const rows = Array.from({ length: 10000 }, (_, index) => ({
+        repo: "org/repo",
+        number: 12754 - index,
+        state: "merged",
+        title: "Contribution " + (12754 - index),
+        date: new Date(updated - index * 60000).toISOString(),
+      }));
+      return route.fulfill({
+        json: {
+          login: "prolific",
+          avatar: 1,
+          name: "",
+          rows,
+          updated,
+          total: rows.length,
+          available: 12754,
+        },
+      });
+    }
     if (req.method() === "GET")
-      return route.fulfill({ status: 404, json: { absent: true } });
+      return route.fulfill({
+        status: 404,
+        json: { absent: true, sitekey: "test" },
+      });
     if (step++ === 0)
       return route.fulfill({
         status: 202,
@@ -26,7 +59,7 @@ try {
           rows: [],
           name: "A very long display name for a narrow screen",
           updated: Date.now(),
-          ttl: 600000,
+          total: 0,
         },
       });
     }
@@ -41,6 +74,14 @@ try {
     document.querySelector("#notice").textContent.includes("10,000"),
   );
   await page.screenshot({ path: "artifacts/loading.png" });
+  assert.equal(
+    await page.evaluate(() =>
+      Math.round(
+        document.querySelector("footer").getBoundingClientRect().bottom,
+      ),
+    ),
+    750,
+  );
   await page.waitForSelector("#report:visible");
   await page.waitForTimeout(350);
   assert.match(await page.locator("#rows").innerText(), /No external/);
@@ -63,8 +104,23 @@ try {
   await page.click(".action");
   await page.waitForSelector("#notice.error");
   assert.match(await page.locator("#notice").textContent(), /@missingsample/);
+  await page.goto(base + "/prolific");
+  await page.waitForSelector("#coverage:visible");
+  assert.match(
+    await page.locator("#coverage").innerText(),
+    /newest 10,000 of 12,754/,
+  );
+  const first = page.locator("#rows strong").first();
+  assert.equal(await first.textContent(), "Contribution 12754");
+  await page.selectOption("#sort", "oldest");
+  assert.equal(await first.textContent(), "Contribution 2755");
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+    320,
+  );
+  assert.match(await page.locator(".bar small").last().textContent(), /Aug/);
   console.log(
-    "Progress, max-length handle, empty report, reduced motion and missing profile passed.",
+    "Newest 10k, snapshot dates, progress, max-length handle, empty report, reduced motion and missing profile passed.",
   );
 } finally {
   await browser.close();

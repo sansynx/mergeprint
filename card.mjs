@@ -20,11 +20,11 @@ async function image(res) {
     base64(new Uint8Array(await res.arrayBuffer()))
   );
 }
-export async function card(info, theme, asset) {
+export async function card(info, hd, asset) {
   ready ??= initWasm(wasm);
   const [background, avatar, font] = await Promise.all([
-    asset("/" + theme + ".png").then(image),
-    fetch("https://avatars.githubusercontent.com/u/" + info.avatar + "?s=240", {
+    asset(hd ? "/print-hd.png" : "/print.png").then(image),
+    fetch("https://avatars.githubusercontent.com/u/" + info.avatar + "?s=360", {
       signal: AbortSignal.timeout(4000),
     })
       .then(image)
@@ -32,7 +32,7 @@ export async function card(info, theme, asset) {
     asset("/display.ttf").then((r) => r.arrayBuffer()),
     ready,
   ]);
-  const fg = theme === "orbit" ? "#f6f5ed" : "#141410";
+  const fg = "#141410";
   const text = (value, x, y, size, fill = fg, anchor = "start") =>
     '<text x="' +
     x +
@@ -71,7 +71,7 @@ export async function card(info, theme, asset) {
     );
   const size = Math.min(
     lines.length === 1 ? 84 : 48,
-    Math.floor(431 / Math.max(...lines.map(units))),
+    Math.floor(442 / Math.max(...lines.map(units))),
   );
   const handle = lines
     .map((line, i) =>
@@ -91,7 +91,8 @@ export async function card(info, theme, asset) {
     '" fill="none" stroke-width="4"/>' +
     handle +
     text(
-      info.total.toLocaleString("en-US") +
+      (info.available > info.total ? "Latest " : "") +
+        info.total.toLocaleString("en-US") +
         " PR" +
         (info.total === 1 ? "" : "s"),
       200,
@@ -103,15 +104,31 @@ export async function card(info, theme, asset) {
         text(
           info.counts[k],
           150 + i * 300,
-          542,
+          518,
           Math.min(105, Math.floor(345 / String(info.counts[k]).length)),
-          !i ? (theme === "weave" ? "#f6f5ed" : "#141410") : fg,
+          fg,
           "middle",
         ),
       )
       .join("") +
+    text(
+      new Date(info.updated)
+        .toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          timeZone: "UTC",
+        })
+        .toUpperCase(),
+      1155,
+      601,
+      27,
+      fg,
+      "end",
+    ) +
     "</svg>";
   const renderer = new Resvg(svg, {
+    fitTo: { mode: "width", value: hd ? 2400 : 1200 },
     font: {
       fontBuffers: [new Uint8Array(font)],
       defaultFontFamily: "Archivo Black",

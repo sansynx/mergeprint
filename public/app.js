@@ -1,9 +1,7 @@
+import { verify } from "./verify.js";
 import {
   homeTitle,
   profileTitle,
-  freshHours,
-  smallLimit,
-  themes,
   MAX_PRS,
   selectRows,
   stats,
@@ -62,7 +60,11 @@ let profile,
   page = 0,
   request;
 function drawChart() {
-  const bins = chart(profile.rows, Number($("#period").value));
+  const bins = chart(
+    profile.rows,
+    Number($("#period").value),
+    new Date(profile.updated),
+  );
   if (!bins.some((b) => b.count)) {
     $("#plot").innerHTML =
       '<div class="grid empty">No merges in this period.</div>';
@@ -208,6 +210,15 @@ function draw(data) {
   $(".metrics").classList.toggle("wide", rows.length >= 1000);
   $("#total").textContent =
     rows.length + " external PR" + (rows.length === 1 ? "" : "s");
+  const limited = data.available > rows.length;
+  $("#coverage").hidden = !limited;
+  $("#coverage").textContent = limited
+    ? "Showing the newest " +
+      rows.length.toLocaleString("en-US") +
+      " of " +
+      data.available.toLocaleString("en-US") +
+      " external PRs, by creation date. All statistics use this selection."
+    : "";
   $(".metrics").innerHTML = Object.entries(counts)
     .map(
       ([k, n]) =>
@@ -224,7 +235,7 @@ function draw(data) {
   drawChart();
   drawRows();
   $("#updated").textContent =
-    "Updated " +
+    "Saved " +
     date(updated, {
       month: "short",
       day: "numeric",
@@ -262,23 +273,17 @@ function fail(message) {
   input.setAttribute("aria-invalid", "true");
   input.focus();
 }
-let design = themes[0];
-$("#small-limit").textContent = smallLimit;
-$("#small-hours").textContent = freshHours.small;
-$("#large-hours").textContent = freshHours.large;
 $("#limit").textContent = MAX_PRS.toLocaleString("en-US");
-function activeDesign() {
-  const selected = new URLSearchParams(location.search).get("style");
-  return themes.includes(selected) ? selected : themes[0];
-}
 function saved(data) {
   const age = Math.max(0, Math.floor((Date.now() - data.updated) / 60000));
   const when =
-    age === 0
-      ? "just now"
-      : age < 60
-        ? age + " min ago"
-        : Math.floor(age / 60) + "h ago";
+    age >= 1440
+      ? date(data.updated)
+      : age === 0
+        ? "just now"
+        : age < 60
+          ? age + " min ago"
+          : Math.floor(age / 60) + "h ago";
   return "@" + data.login + " · Saved report from " + when + " · 0 new credits";
 }
 async function load(login, push = false) {
@@ -293,49 +298,47 @@ async function load(login, push = false) {
   try {
     let data,
       hit = false;
-    if (
-      profile?.login.toLowerCase() === login &&
-      Date.now() - profile.updated < profile.ttl
-    ) {
+    if (profile?.login.toLowerCase() === login) {
       data = profile;
       hit = true;
     } else {
       let res = await fetch(path, { signal });
       data = await res.json();
-      hit = res.ok && res.headers.get("x-report-cache") === "HIT";
+      hit = res.ok;
       if (!hit) {
-        if (!res.ok && res.status !== 404)
+        if (!data.absent)
           return fail(
             data.error ||
               "The report store is unavailable. Try again in a minute.",
           );
-        const stale = res.ok ? data : null;
-        notice.textContent = stale
-          ? "Checking for new PRs since " + date(stale.updated) + "…"
-          : "Finding public pull requests by @" + login + "…";
+        notice.className = "checking";
+        notice.textContent =
+          "One quick check before we look up @" + login + ".";
+        let token;
+        try {
+          token = await verify(login, data.sitekey, signal);
+        } catch (error) {
+          if (!signal.aborted) fail(error.message);
+          return;
+        }
+        notice.className = "loading";
+        notice.textContent = "Finding public pull requests by @" + login + "…";
+        let ticket;
         while (true) {
           res = await fetch(path, {
             method: "POST",
             signal,
-            headers: { "X-Mergeprint": "lookup" },
+            headers: {
+              "X-Mergeprint": "lookup",
+              ...(ticket
+                ? { "X-Continuation": ticket }
+                : { "X-Turnstile": token }),
+            },
           });
           data = await res.json();
           if (signal.aborted) return;
-          if (!res.ok) {
-            if (!stale) return fail(data.error);
-            if (push) history.pushState({}, "", "/" + stale.login);
-            design = activeDesign();
-            draw(stale);
-            notice.className = "saved";
-            notice.textContent =
-              "Showing @" +
-              stale.login +
-              " from " +
-              date(stale.updated) +
-              ". " +
-              data.error;
-            return;
-          }
+          if (!res.ok) return fail(data.error);
+          if (data.ticket) ticket = data.ticket;
           if (res.status !== 202) {
             hit = res.headers.get("x-report-cache") === "HIT";
             break;
@@ -359,7 +362,7 @@ async function load(login, push = false) {
     if (signal.aborted) return;
     if (push && location.pathname.toLowerCase() !== "/" + login)
       history.pushState({}, "", "/" + data.login);
-    design = activeDesign();
+
     input.value = "";
     notice.className = "saved";
     notice.textContent = push
@@ -442,7 +445,7 @@ document.querySelectorAll("[data-dialog]").forEach(
     (el.onclick = () => {
       const id = el.dataset.dialog;
       if (id === "sharing") {
-        showCard(design);
+        showCard();
       }
       if (id === "repositories")
         $("#repoList").innerHTML = repoLinks(stats(profile.rows).repos);
@@ -466,49 +469,61 @@ document.querySelectorAll("dialog").forEach((dialog) => {
 const frame = $("#frame"),
   preview = $("#card"),
   download = $("#download");
-$("#themes").innerHTML = themes
-  .map((t) => '<button data-theme="' + t + '"><span></span>' + t + "</button>")
-  .join("");
-$("#themes").onclick = (e) => {
-  const b = e.target.closest("button");
-  if (b && b.dataset.theme !== design) showCard(b.dataset.theme);
-};
-function showCard(theme) {
-  design = theme;
+function showCard() {
   $("#copied").textContent = "";
   frame.setAttribute("aria-busy", "true");
   download.removeAttribute("href");
   download.setAttribute("aria-disabled", "true");
-  for (const b of $("#themes").children)
-    b.setAttribute("aria-pressed", b.dataset.theme === theme);
-  const path =
-    "/card/" + profile.login + ".png?style=" + theme + "&v=" + profile.updated;
+  const path = "/card/" + profile.login + ".png?v=" + profile.updated;
   preview.onload = () => {
     frame.removeAttribute("aria-busy");
-    download.href = path;
+    download.href = path + "&size=2x";
     download.removeAttribute("aria-disabled");
   };
   preview.onerror = () => {
     frame.removeAttribute("aria-busy");
     $("#copied").textContent =
-      "The print failed to load. Choose a different design or reopen this card.";
+      "The image didn’t load. You can still copy the full report link.";
   };
   preview.src = path;
-  preview.alt = profile.login + " · " + theme + " contribution card";
-  download.download = profile.login + "-" + theme + ".png";
+  preview.alt = "External pull request report for " + profile.login;
+  download.download = profile.login + "-mergeprint.png";
+  $("#native-share").hidden = !navigator.share;
 }
+const profileUrl = () => location.origin + "/" + profile.login;
 $("#copy").onclick = async () => {
-  const url =
-    location.origin +
-    "/" +
-    profile.login +
-    (design === themes[0] ? "" : "?style=" + design);
   try {
-    await navigator.clipboard.writeText(url);
-    $("#copied").textContent =
-      "Link copied for @" + profile.login + " · " + design;
+    await navigator.clipboard.writeText(profileUrl());
+    $("#copied").textContent = "Full report link copied for @" + profile.login;
   } catch {
-    $("#copied").textContent = url;
+    $("#copied").textContent = profileUrl();
+  }
+};
+$("#native-share").onclick = async () => {
+  const { merged, open, closed, repositories } = stats(profile.rows).counts;
+  try {
+    await navigator.share({
+      title: profileTitle(profile.login),
+      url: profileUrl(),
+      text:
+        "@" +
+        profile.login +
+        " · " +
+        (profile.available > profile.rows.length ? "Latest " : "") +
+        profile.rows.length +
+        " external PRs across " +
+        repositories +
+        " repositories. " +
+        merged +
+        " merged, " +
+        open +
+        " open, " +
+        closed +
+        " closed.",
+    });
+  } catch (e) {
+    if (e.name !== "AbortError")
+      $("#copied").textContent = "Copy the report link to share this profile.";
   }
 };
 input.addEventListener("input", () => {

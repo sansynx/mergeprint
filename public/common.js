@@ -47,12 +47,10 @@ export function chart(rows, months, now = new Date()) {
   return bins;
 }
 export const MAX_PRS = 10_000;
-export const freshHours = { small: 24, large: 6 };
-export const smallLimit = 100;
 export const homeTitle = "Mergeprint — Your open source contributions";
 export const profileTitle = (login) =>
   "@" + login + " · GitHub contributions | Mergeprint";
-export const themes = ["summit", "orbit", "weave"];
+
 export function selectRows(rows, filter, order) {
   const result = rows.filter((r) => filter === "all" || filter === r.state);
   return order === "oldest" ? result.reverse() : result;

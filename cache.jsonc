@@ -8,5 +8,10 @@
     "bindings": [{ "name": "REPORTS", "class_name": "ReportStore" }],
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ReportStore"] }],
-  "vars": { "PER_DAY": "1000", "PER_CLIENT": "12" },
+  "vars": {
+    "TURNSTILE_SITEKEY": "0x4AAAAAAGtsO9XRXGaVk0va",
+    "TURNSTILE_HOST": "mergeprint.pages.dev",
+    "PER_DAY": "1000",
+    "PER_CLIENT": "12",
+  },
 }

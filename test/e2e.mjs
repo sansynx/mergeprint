@@ -99,7 +99,7 @@ try {
         (s, t) => s + Number(t.match(/· (\d+)/)[1]),
         0,
       );
-      const now = new Date();
+      const now = new Date(profile.updated);
       const cutoff = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 11, 1);
       assert.equal(
         sum,
@@ -148,35 +148,21 @@ try {
       await page.waitForFunction(
         () => document.querySelector("#card").naturalWidth === 1200,
       );
-      for (const theme of ["orbit", "weave", "summit"]) {
-        await page.click("[data-theme=" + theme + "]");
-        await page.waitForSelector("#download[href]");
-        assert.ok(
-          (await page.locator("#card").getAttribute("src")).includes(theme),
-        );
-        await page.click("#copy");
-        const link = await page.evaluate(() => navigator.clipboard.readText());
-        assert.equal(
-          link,
-          base + "/" + login + (theme === "summit" ? "" : "?style=" + theme),
-        );
-        const html = await (await context.request.get(link)).text();
-        assert.ok(
-          html.includes(
-            'property="og:image" content="' +
-              base +
-              "/card/" +
-              login +
-              ".png?style=" +
-              theme,
-          ),
-        );
-      }
+      await page.waitForSelector("#download[href]");
       await page.click("#copy");
-      assert.equal(
-        await page.evaluate(() => navigator.clipboard.readText()),
-        base + "/" + login,
+      const link = await page.evaluate(() => navigator.clipboard.readText());
+      assert.equal(link, base + "/" + login);
+      const html = await (await context.request.get(link)).text();
+      assert.ok(
+        html.includes(
+          'property="og:image" content="' + base + "/card/" + login + ".png?v=",
+        ),
       );
+      const repeated = await context.request.get(
+        base + "/api/" + login.toUpperCase(),
+      );
+      assert.equal(repeated.headers()["x-report-cache"], "HIT");
+      assert.equal((await repeated.json()).updated, profile.updated);
       const [download] = await Promise.all([
         page.waitForEvent("download"),
         page.click("#download"),
@@ -184,8 +170,8 @@ try {
       const target = "artifacts/" + download.suggestedFilename();
       await download.saveAs(target);
       const png = readFileSync(target);
-      assert.equal(png.readUInt32BE(16), 1200);
-      assert.equal(png.readUInt32BE(20), 630);
+      assert.equal(png.readUInt32BE(16), 2400);
+      assert.equal(png.readUInt32BE(20), 1260);
       await page.click("#sharing .close");
       await page.evaluate(() => window.scrollTo(0, 0));
     }

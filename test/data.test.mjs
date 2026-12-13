@@ -85,6 +85,8 @@ async function simulate(n) {
       const params = new URLSearchParams(path.split("?")[1]);
       const bound = params.get("q").split("<=")[1];
       const subset = list.filter((item) => !bound || item.created_at <= bound);
+      assert.equal(params.get("sort"), "created");
+      assert.equal(params.get("order"), "desc");
       const page = Number(params.get("page"));
       assert.ok(page <= 10);
       return {
@@ -99,13 +101,21 @@ async function simulate(n) {
     all.push(...result.rows);
   } while (cursor.received < cursor.total);
   const data = complete(cursor, all);
-  assert.equal(data.rows.length, n);
+  assert.equal(data.rows.length, Math.min(n, 10000));
   assert.equal(data.credits, calls);
   return data;
 }
 test("10,000 PRs including tied timestamps use 102 successful scrapes", async () => {
   assert.equal((await simulate(10000)).credits, 102);
-  await assert.rejects(simulate(10001), { code: 422 });
+  for (const n of [10001, 12754, 67000]) {
+    const { rows, available, credits } = await simulate(n);
+    assert.equal(available, n);
+    assert.equal(credits, 102);
+    assert.deepEqual(
+      rows.map((r) => +r.number),
+      Array.from({ length: 10000 }, (_, i) => i + 1),
+    );
+  }
 });
 test("empty and small reports use two scrapes", async () => {
   for (const n of [0, 1, 100]) assert.equal((await simulate(n)).credits, 2);
@@ -134,4 +144,28 @@ test("sorting preserves all statuses and never mutates cached rows", () => {
     assert.ok(newest.every((r) => key === "all" || r.state === key));
   }
   assert.equal(rows[0].n, 4);
+});
+
+import { verifyLookup } from "../verify.mjs";
+test("only accepts verified tokens for the expected site, action and username", async () => {
+  const config = { TURNSTILE_HOST: "unit.example", TURNSTILE_SECRET: "test" };
+  const ok = {
+    success: true,
+    hostname: config.TURNSTILE_HOST,
+    action: "report",
+    cdata: "test",
+  };
+  const verify = (changes) =>
+    verifyLookup("test", "test", config, async () =>
+      Response.json({ ...ok, ...changes }),
+    );
+  assert.equal(await verify({}), true);
+  for (const changes of [
+    { success: false },
+    { hostname: "wrong.example" },
+    { action: "other" },
+    { cdata: "other" },
+  ])
+    assert.equal(await verify(changes), false);
+  assert.equal(await verifyLookup(null, "test", config), false);
 });

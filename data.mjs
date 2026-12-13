@@ -103,18 +103,8 @@ export async function advance(input, previous, request) {
     )
       throw unavailable();
     if (cursor.total === undefined) {
-      cursor.total = result.total_count;
-      if (cursor.total > MAX_PRS)
-        throw new LookupError(
-          422,
-          "@" +
-            cursor.login +
-            " has " +
-            cursor.total.toLocaleString("en-US") +
-            " external PRs. Mergeprint can verify " +
-            MAX_PRS.toLocaleString("en-US") +
-            " per profile.",
-        );
+      cursor.available = result.total_count;
+      cursor.total = Math.min(MAX_PRS, cursor.available);
     }
     return summarize(cursor.login, result.items);
   };
@@ -131,6 +121,9 @@ export async function advance(input, previous, request) {
     )
   ).flat();
   if (cursor.total && rows.length === 0) throw unavailable();
+  // Search is creation-descending. Crop only the last page, before display sorting.
+  if (cursor.available > cursor.total)
+    rows = rows.slice(0, cursor.total - cursor.received);
   cursor.page += pages;
   cursor.parts++;
   if (cursor.received + rows.length < cursor.total) {
@@ -159,5 +152,13 @@ export function complete(cursor, rows, now = Date.now()) {
     throw unavailable();
   const { login, name, avatar, credits } = cursor;
   rows.sort((a, b) => b.date.localeCompare(a.date));
-  return { login, name, avatar, credits, rows, updated: now };
+  return {
+    login,
+    name,
+    avatar,
+    credits,
+    rows,
+    available: cursor.available,
+    updated: now,
+  };
 }

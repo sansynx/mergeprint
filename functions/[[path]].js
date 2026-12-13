@@ -1,21 +1,16 @@
-import {
-  validLogin,
-  themes,
-  homeTitle,
-  profileTitle,
-} from "../public/common.js";
+import { validLogin, homeTitle, profileTitle } from "../public/common.js";
 import { card } from "../card.mjs";
 
 const policy =
-  "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https://github.com https://avatars.githubusercontent.com; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'";
+  "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' https://github.com https://avatars.githubusercontent.com; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'";
 const safe = (s) =>
   s.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
-function metadata(origin, path, profile, style, preview) {
+function metadata(origin, path, profile, preview) {
   const title = profile ? profileTitle(profile.login) : homeTitle;
   const description = profile
     ? "@" +
       profile.login +
-      " opened " +
+      (profile.available > profile.total ? " · Latest " : " opened ") +
       profile.total +
       " external pull requests across " +
       profile.counts.repositories +
@@ -31,12 +26,7 @@ function metadata(origin, path, profile, style, preview) {
   const img =
     origin +
     (profile
-      ? "/card/" +
-        profile.login +
-        ".png?style=" +
-        style +
-        "&v=" +
-        profile.updated
+      ? "/card/" + profile.login + ".png?v=" + profile.updated
       : "/social.png");
   const pairs = {
     description: description,
@@ -129,35 +119,40 @@ async function handle({ request, env, waitUntil }) {
         "SHA-256",
         new TextEncoder().encode(key),
       );
+      for (const key of ["X-Continuation", "X-Turnstile"]) {
+        const value = request.headers.get(key);
+        if (value && value.length <= 2048) headers[key] = value;
+      }
       headers["X-Client"] = Array.from(new Uint8Array(bytes)).join("-");
     }
     return stub.fetch(address, { method: post ? "POST" : "GET", headers });
   }
-  const theme = themes.includes(url.searchParams.get("style"))
-    ? url.searchParams.get("style")
-    : themes[0];
   const meta = home ? null : await stub.fetch(address + "?meta");
   const info = meta?.ok ? await meta.json() : null;
   if (pic) {
     if (!info) return new Response("Report not yet created", { status: 404 });
+    const hd = url.searchParams.get("size") === "2x";
     const key = new Request(
       url.origin +
         "/card/" +
         login +
-        ".png?style=" +
-        theme +
+        ".png?print=2&size=" +
+        (hd ? "2x" : "1x") +
         "&v=" +
         info.updated,
     );
     const cached = await caches.default.match(key);
     if (cached) return cached;
-    const png = await card(info, theme, asset);
+    const png = await card(info, hd, asset);
     const result = new Response(png, {
       headers: {
         "Content-Type": "image/png",
         "Cache-Control": "public,max-age=3600",
         "Content-Disposition":
-          'inline; filename="' + login + "-" + theme + '.png"',
+          (hd ? "attachment" : "inline") +
+          '; filename="' +
+          login +
+          '-mergeprint.png"',
       },
     });
     waitUntil(caches.default.put(key, result.clone()));
@@ -172,7 +167,7 @@ async function handle({ request, env, waitUntil }) {
   const summary = info
     ? "@" +
       info.login +
-      " opened " +
+      (info.available > info.total ? " · Latest " : " opened ") +
       info.total +
       " external pull requests. " +
       info.counts.merged +
@@ -184,7 +179,7 @@ async function handle({ request, env, waitUntil }) {
     : "Explore public pull requests to other people’s GitHub repositories.";
   const html = source
     .replace("<!--SUMMARY-->", safe(summary))
-    .replace("<!--META-->", metadata(url.origin, path, info, theme, preview))
+    .replace("<!--META-->", metadata(url.origin, path, info, preview))
     .replace("FEATURED_LOGIN", env.FEATURED_LOGIN);
   return new Response(html, {
     headers: {

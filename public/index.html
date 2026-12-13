@@ -57,11 +57,12 @@
           Analyze <span data-icon="arrow"></span>
         </button>
       </form>
+      <div id="verify" hidden></div>
       <p id="notice" role="status"></p>
       <div id="report" hidden>
-        <section class="print" aria-label="All-time contribution summary">
+        <p id="coverage" hidden></p>
+        <section class="print" aria-label="Contribution summary">
           <div class="landscape">
-            <div class="sun"></div>
             <div class="ridge"></div>
             <div class="identity">
               <img id="portrait" width="96" height="96" alt="" />
@@ -155,27 +156,29 @@
         all three statuses.
       </p>
       <p class="fine">
-        Context.dev checks up to <span id="limit"></span> external PRs. Reports
-        with <span id="small-limit"></span> PRs or fewer stay fresh for
-        <span id="small-hours"></span> hours. Larger reports refresh after
-        <span id="large-hours"></span> hours on the next visit.
+        We save reports permanently. Reopening a report shows the original
+        snapshot without using more credits. For larger profiles, we include the
+        newest <span id="limit"></span> PRs by creation date.
       </p>
     </dialog>
     <dialog id="sharing" aria-labelledby="shareTitle">
       <div class="heading">
-        <h2 id="shareTitle">Share card</h2>
+        <h2 id="shareTitle">Share report</h2>
         <button class="close" aria-label="Close" data-icon="close"></button>
       </div>
       <div id="frame">
         <img id="card" alt="Contribution card" width="1200" height="630" />
       </div>
-      <div id="themes" role="group" aria-label="Card design"></div>
+      <p class="share-note">Share the full report or save a 2400 × 1260 PNG.</p>
       <div class="share-actions">
         <button id="copy"><span data-icon="link"></span> Copy link</button
         ><a id="download" class="solid"
-          ><span data-icon="download"></span>Download PNG</a
+          ><span data-icon="download"></span>Save HD PNG</a
         >
       </div>
+      <button id="native-share" hidden>
+        <span data-icon="share"></span>Share full report
+      </button>
       <p id="copied" role="status"></p>
     </dialog>
     <dialog id="repositories" aria-labelledby="repoTitle">

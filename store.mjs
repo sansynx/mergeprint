@@ -1,7 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { advance, complete, LookupError } from "./data.mjs";
 import { scrape } from "./context.mjs";
-import { validLogin, stats, smallLimit, freshHours } from "./public/common.js";
+import { verifyLookup } from "./verify.mjs";
+import { validLogin, stats } from "./public/common.js";
 const hour = 3600000;
 const response = (data, status = 200, cache = "MISS") =>
   Response.json(data, { status, headers: { "X-Report-Cache": cache } });
@@ -47,15 +48,18 @@ export class ReportStore extends DurableObject {
     const login = pathname.slice(1);
     if (!validLogin(login)) return response({}, 400);
     const meta = this.get("meta");
-    const age = Date.now() - (meta?.updated || 0);
-    const fresh = meta && age < meta.ttl;
+    if (meta) delete meta.ttl; // Older reports predate permanent storage.
     if (searchParams.has("meta")) return response(meta || {}, meta ? 200 : 404);
-    if (fresh || req.method === "GET") {
-      if (!meta) return response({ absent: true }, 404);
+    if (meta) {
       return response(
-        { ...meta, rows: this.rows(meta.version) },
+        {
+          ...meta,
+          rows: this.rows(meta.version).sort((a, b) =>
+            b.date.localeCompare(a.date),
+          ),
+        },
         200,
-        fresh ? "HIT" : "STALE",
+        "HIT",
       );
     }
     const unavailable = this.get("error");
@@ -65,11 +69,33 @@ export class ReportStore extends DurableObject {
         unavailable.status,
         "HIT",
       );
+    if (req.method === "GET")
+      return response(
+        { absent: true, sitekey: this.env.TURNSTILE_SITEKEY },
+        404,
+      );
     if (this.pending) return response({ waiting: true }, 202);
     this.pending = true;
     try {
       const saved = this.get("cursor");
       const cursor = saved && Date.now() - saved.at < hour ? saved : null;
+      const continuation = req.headers.get("X-Continuation");
+      if (!continuation || continuation !== cursor?.ticket) {
+        const valid = await verifyLookup(
+          req.headers.get("X-Turnstile"),
+          login,
+          this.env,
+        );
+        if (!valid)
+          return response(
+            {
+              error:
+                "Verification expired. Submit the profile again to continue.",
+            },
+            403,
+          );
+      }
+      const ticket = cursor?.ticket || crypto.randomUUID();
       const limiter = this.env.REPORTS.getByName("budget");
       const reserve = async (client, n) => {
         if (!(await limiter.reserve(client, n)))
@@ -80,11 +106,8 @@ export class ReportStore extends DurableObject {
       };
       if (!cursor) {
         await reserve(req.headers.get("X-Client"), 0);
-        // Drop unfinished batches only. The last verified snapshot stays available during refresh.
-        this.sql.exec(
-          "DELETE FROM objects WHERE k LIKE '%:%' AND k NOT LIKE ?",
-          (meta?.version || "") + ":%",
-        );
+        // Without a completed report or a resumable cursor, discard abandoned batches.
+        this.sql.exec("DELETE FROM objects WHERE k LIKE '%:%'");
       }
       const next = await advance(login, cursor, async (path) => {
         await reserve(null, 1);
@@ -95,19 +118,20 @@ export class ReportStore extends DurableObject {
       return this.ctx.storage.transactionSync(() => {
         this.set(version + ":" + String(parts).padStart(4, "0"), next.rows);
         if (received < total) {
-          this.set("cursor", { ...next.cursor, version, at: Date.now() });
-          return response({ received, total, credits }, 202);
+          this.set("cursor", {
+            ...next.cursor,
+            version,
+            ticket,
+            at: Date.now(),
+          });
+          return response({ received, total, credits, ticket }, 202);
         }
         const result = complete(next.cursor, this.rows(version));
         const { rows, ...info } = result;
-        const ttl =
-          (rows.length <= smallLimit ? freshHours.small : freshHours.large) *
-          hour;
         const summary = {
           ...info,
           total,
           version,
-          ttl,
           counts: stats(rows).counts,
         };
         this.sql.exec("DELETE FROM objects WHERE k NOT LIKE ?", version + ":%");
