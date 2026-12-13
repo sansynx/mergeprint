@@ -40,6 +40,19 @@ try {
         },
       });
     }
+    if (req.url().endsWith("/api/expiring")) {
+      return route.fulfill({
+        json: {
+          login: "expiring",
+          avatar: 1,
+          name: "",
+          rows: [],
+          total: 0,
+          updated: Date.now() - 15 * 86400000 + 1000,
+          expiresAt: Date.now() + 1000,
+        },
+      });
+    }
     if (req.method() === "GET")
       return route.fulfill({
         status: 404,
@@ -73,6 +86,9 @@ try {
   await page.waitForFunction(() =>
     document.querySelector("#notice").textContent.includes("10,000"),
   );
+  const dots = page.locator(".feedback .dots");
+  assert.equal(await dots.locator("i").count(), 3);
+  assert.ok((await dots.boundingBox()).width <= 24);
   await page.screenshot({ path: "artifacts/loading.png" });
   assert.equal(
     await page.evaluate(() =>
@@ -119,8 +135,16 @@ try {
     320,
   );
   assert.match(await page.locator(".bar small").last().textContent(), /Aug/);
+  await page.goto(base + "/expiring");
+  await page.waitForSelector("#report:visible");
+  await page.waitForSelector("#report", { state: "hidden" });
+  assert.ok(await page.locator("#share").isDisabled());
+  assert.match(await page.locator("#notice").innerText(), /expired/);
+  await page.goto(base);
+  await page.waitForSelector("#welcome:visible");
+  assert.ok(await page.locator("#verify").isHidden());
   console.log(
-    "Newest 10k, snapshot dates, progress, max-length handle, empty report, reduced motion and missing profile passed.",
+    "Expiry, empty homepage, compact loader, newest 10k, snapshot dates, progress, max-length handle, empty report, reduced motion and missing profile passed.",
   );
 } finally {
   await browser.close();

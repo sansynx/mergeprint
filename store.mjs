@@ -2,25 +2,61 @@ import { DurableObject } from "cloudflare:workers";
 import { advance, complete, LookupError } from "./data.mjs";
 import { scrape } from "./context.mjs";
 import { verifyLookup } from "./verify.mjs";
-import { validLogin, stats } from "./public/common.js";
+import { validLogin, stats, RETENTION_DAYS } from "./public/common.js";
 const hour = 3600000;
+const dayMs = 24 * hour;
+const expires = (meta) => meta.updated + RETENTION_DAYS * dayMs;
 const response = (data, status = 200, cache = "MISS") =>
   Response.json(data, { status, headers: { "X-Report-Cache": cache } });
 export class ReportStore extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
-    this.sql.exec(
-      "CREATE TABLE IF NOT EXISTS objects (k TEXT PRIMARY KEY,v TEXT)",
-    );
+    // A read-only miss should never create a persistent table.
+    this.initialized = !!this.sql
+      .exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='objects'")
+      .toArray().length;
+    if (this.initialized) ctx.blockConcurrencyWhile(() => this.cleanup());
+  }
+  async cleanup() {
+    if (!this.initialized) return;
+    const now = Date.now();
+    const limits = this.get("limits");
+    const meta = this.get("meta");
+    const cursor = this.get("cursor");
+    const error = this.get("error");
+    const deadline = limits
+      ? (limits.day + 1) * dayMs
+      : meta
+        ? expires(meta)
+        : Math.max(cursor ? cursor.at + hour : 0, error?.until || 0);
+    if (deadline <= now) {
+      await this.ctx.storage.deleteAll();
+      this.initialized = false;
+      this.deadline = undefined;
+      return;
+    }
+    this.deadline = deadline;
+    if ((await this.ctx.storage.getAlarm()) !== deadline)
+      await this.ctx.storage.setAlarm(deadline);
+  }
+  async alarm() {
+    // A batch may still be waiting for the upstream response at the deadline.
+    if (this.pending) return this.ctx.storage.setAlarm(Date.now() + 60000);
+    await this.ctx.blockConcurrencyWhile(() => this.cleanup());
   }
   get(key) {
+    if (!this.initialized) return null;
     const v = this.sql
       .exec("SELECT v FROM objects WHERE k=?", key)
       .toArray()[0]?.v;
     return v ? JSON.parse(v) : null;
   }
   set(key, v) {
+    if (!this.initialized) {
+      this.sql.exec("CREATE TABLE objects (k TEXT PRIMARY KEY,v TEXT)");
+      this.initialized = true;
+    }
     this.sql.exec(
       "INSERT OR REPLACE INTO objects VALUES (?,?)",
       key,
@@ -41,14 +77,24 @@ export class ReportStore extends DurableObject {
     if (client) limits.clients[client] = (limits.clients[client] || 0) + 1;
     limits.used += cost;
     this.set("limits", limits);
+    const deadline = (day + 1) * dayMs;
+    if (this.deadline !== deadline) {
+      this.deadline = deadline;
+      await this.ctx.storage.setAlarm(deadline);
+    }
     return true;
   }
   async fetch(req) {
     const { pathname, searchParams } = new URL(req.url);
     const login = pathname.slice(1);
     if (!validLogin(login)) return response({}, 400);
+    if (this.deadline <= Date.now() && !this.pending)
+      await this.ctx.blockConcurrencyWhile(() => this.cleanup());
     const meta = this.get("meta");
-    if (meta) delete meta.ttl; // Older reports predate permanent storage.
+    if (meta) {
+      delete meta.ttl;
+      meta.expiresAt = expires(meta);
+    }
     if (searchParams.has("meta")) return response(meta || {}, meta ? 200 : 404);
     if (meta) {
       return response(
@@ -85,7 +131,7 @@ export class ReportStore extends DurableObject {
           req.headers.get("X-Turnstile"),
           login,
           this.env,
-        );
+        ).catch(() => false);
         if (!valid)
           return response(
             {
@@ -107,7 +153,8 @@ export class ReportStore extends DurableObject {
       if (!cursor) {
         await reserve(req.headers.get("X-Client"), 0);
         // Without a completed report or a resumable cursor, discard abandoned batches.
-        this.sql.exec("DELETE FROM objects WHERE k LIKE '%:%'");
+        if (this.initialized)
+          this.sql.exec("DELETE FROM objects WHERE k LIKE '%:%'");
       }
       const next = await advance(login, cursor, async (path) => {
         await reserve(null, 1);
@@ -130,6 +177,7 @@ export class ReportStore extends DurableObject {
         const { rows, ...info } = result;
         const summary = {
           ...info,
+          expiresAt: expires(info),
           total,
           version,
           counts: stats(rows).counts,
@@ -163,6 +211,8 @@ export class ReportStore extends DurableObject {
       return response({ error: message }, status);
     } finally {
       this.pending = false;
+      if (this.initialized)
+        await this.ctx.blockConcurrencyWhile(() => this.cleanup());
     }
   }
   rows(version) {

@@ -814,6 +814,10 @@ dialog p {
     flex-wrap: wrap;
     gap: 14px;
   }
+  footer {
+    justify-content: center;
+    text-align: center;
+  }
   footer > span:first-child {
     display: none;
   }
@@ -1115,40 +1119,82 @@ dialog p {
   margin-top: 12px;
   border: var(--rule);
 }
-#notice.loading:before,
-#frame[aria-busy]:after {
-  content: "";
-  display: inline-block;
-  vertical-align: middle;
-  background: url("/burst.svg") center/contain no-repeat;
-  width: 24px;
-  height: 24px;
-  margin-right: 10px;
+
+.feedback:has(.loading) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 20px;
+  min-height: 32px;
 }
-#frame[aria-busy]:after {
-  width: 56px;
-  height: 56px;
+.feedback #notice.loading {
+  margin: 0;
+  min-width: 0;
+  text-align: start;
+  font: 500 13px/1.5 var(--mono);
+}
+.dots {
+  display: none;
+}
+.feedback:has(.loading) .dots,
+#frame[aria-busy] .dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 16px;
+  flex: none;
+}
+.dots i {
+  width: 5px;
+  height: 5px;
+  background: var(--hot);
+  border-radius: 50%;
+}
+#frame[aria-busy] .dots {
   position: absolute;
   inset: 0;
+  width: max-content;
   margin: auto;
+  z-index: 1;
+}
+#welcome {
+  text-align: center;
+  margin: clamp(50px, 11vh, 120px) auto;
+  max-width: 630px;
+}
+#welcome h1 {
+  font-size: clamp(32px, 6vw, 58px);
+  line-height: 1.05;
+  text-wrap: balance;
+}
+#welcome p {
+  margin: 18px auto 0;
+  max-width: 44ch;
+  line-height: 1.5;
+  text-wrap: pretty;
 }
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes breathe {
-    0% {
-      transform: rotate(0) scale(0.82);
-    }
-    25% {
-      transform: rotate(32deg) scale(1.08);
-    }
-    50% {
-      transform: rotate(16deg) scale(0.89);
-    }
-    75% {
-      transform: rotate(62deg) scale(1.06);
-    }
+  @keyframes think {
+    0%,
+    65%,
     100% {
-      transform: rotate(90deg) scale(0.82);
+      opacity: 0.34;
+      transform: translateY(0);
     }
+    32% {
+      opacity: 1;
+      transform: translateY(-3px);
+    }
+  }
+  .dots i {
+    animation: think 1.05s ease-in-out infinite;
+  }
+  .dots i:nth-child(2) {
+    animation-delay: 0.14s;
+  }
+  .dots i:nth-child(3) {
+    animation-delay: 0.28s;
   }
   @keyframes arrive {
     from {
@@ -1165,10 +1211,6 @@ dialog p {
     from {
       transform: scaleY(0);
     }
-  }
-  #frame[aria-busy]:after,
-  .loading:before {
-    animation: breathe 2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   }
   dialog[open] {
     animation: arrive 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -1264,22 +1306,6 @@ dialog p {
 }
 dialog p {
   text-wrap: pretty;
-}
-#notice.loading:has(+ #report[hidden]) {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 16px;
-  min-height: clamp(190px, 38vh, 350px);
-  padding: 28px;
-  border: var(--rule);
-  background: radial-gradient(#18160c17 0.8px, transparent 0.9px) 0 0/6px 6px;
-  font: 500 14px/1.65 var(--mono);
-}
-#notice.loading:has(+ #report[hidden])::before {
-  width: 58px;
-  height: 58px;
-  margin: 0;
 }
 @media (max-width: 560px) {
   .share-note {

@@ -1,4 +1,5 @@
 import { validLogin, homeTitle, profileTitle } from "../public/common.js";
+import { discovery } from "../discovery.mjs";
 import { card } from "../card.mjs";
 
 const policy =
@@ -21,7 +22,7 @@ function metadata(origin, path, profile, preview) {
       " open and " +
       profile.counts.closed +
       " closed without merging."
-    : "Explore external GitHub pull requests, see your merge history, and share a contribution card with your open source stats.";
+    : "See GitHub pull requests you opened in other people’s repositories. Explore merged, open and closed PRs, chart weekly merges and share your contribution card.";
   const canonical = origin + (profile ? "/" + profile.login : path);
   const img =
     origin +
@@ -41,6 +42,7 @@ function metadata(origin, path, profile, preview) {
     "og:image:width": "1200",
     "og:image:height": "630",
     "og:type": "website",
+    "og:locale": "en_US",
     "og:site_name": "Mergeprint",
     "og:url": canonical,
     "twitter:card": "summary_large_image",
@@ -49,7 +51,54 @@ function metadata(origin, path, profile, preview) {
     "twitter:description": description,
     "twitter:image:alt": description,
   };
+  const schema = {
+    "@context": "https://schema.org",
+    name: title,
+    url: canonical,
+    description,
+    image: img,
+    inLanguage: "en",
+    ...(profile
+      ? {
+          "@type": "Report",
+          about: {
+            "@type": "Person",
+            name: profile.name || profile.login,
+            alternateName: "@" + profile.login,
+            url: "https://github.com/" + profile.login,
+          },
+          datePublished: new Date(profile.updated).toISOString(),
+          expires: new Date(profile.expiresAt).toISOString(),
+          isPartOf: {
+            "@type": "WebSite",
+            name: "Mergeprint",
+            url: origin + "/",
+          },
+        }
+      : {
+          "@type": "WebApplication",
+          applicationCategory: "DeveloperApplication",
+          operatingSystem: "Web",
+          publisher: {
+            "@type": "Organization",
+            name: "Mergeprint",
+            url: origin + "/",
+            logo: origin + "/touch.png",
+          },
+        }),
+  };
   return (
+    '<link rel="describedby" type="text/plain" href="/llms.txt"><link rel="service-desc" type="application/json" href="/openapi.json">' +
+    (profile
+      ? '<link rel="alternate" type="application/json" href="/api/' +
+        profile.login +
+        '">'
+      : "") +
+    (profile || path === "/"
+      ? '<script type="application/ld+json">' +
+        JSON.stringify(schema).replaceAll("<", "\\u003c") +
+        "</script>"
+      : "") +
     "<title>" +
     safe(title) +
     '</title><link rel="canonical" href="' +
@@ -78,19 +127,23 @@ async function handle({ request, env, waitUntil }) {
   const post = request.method === "POST";
   if (!["HEAD", "GET"].includes(request.method) && !(post && api))
     return new Response(null, { status: 405 });
-  if (path === "/robots.txt")
-    return new Response(
-      "User-agent: *\nDisallow: /api/\nSitemap: " +
-        url.origin +
-        "/sitemap.xml\n",
+  const docs = discovery(path, url.origin);
+  if (docs) return docs;
+  if (path === "/sitemap.xml") {
+    // Publish the featured example without exposing an index of visitors’ searches.
+    const featured = env.FEATURED_LOGIN.toLowerCase();
+    const entry = await env.REPORTS.getByName("profile:" + featured).fetch(
+      "https://store/" + featured + "?meta",
     );
-  if (path === "/sitemap.xml")
+    const report = entry.ok ? await entry.json() : null;
+    const item = report
+      ? `<url><loc>${url.origin}/${report.login}</loc><lastmod>${new Date(report.updated).toISOString()}</lastmod></url>`
+      : "";
     return new Response(
-      '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' +
-        url.origin +
-        "/</loc></url></urlset>",
-      { headers: { "content-type": "application/xml" } },
+      `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${url.origin}/</loc></url>${item}</urlset>`,
+      { headers: { "Content-Type": "application/xml; charset=utf-8" } },
     );
+  }
   const home = path === "/";
   const user =
     api?.[1] || pic?.[1] || (home ? env.FEATURED_LOGIN : path.slice(1));
@@ -125,7 +178,14 @@ async function handle({ request, env, waitUntil }) {
       }
       headers["X-Client"] = Array.from(new Uint8Array(bytes)).join("-");
     }
-    return stub.fetch(address, { method: post ? "POST" : "GET", headers });
+    const result = await stub.fetch(address, {
+      method: post ? "POST" : "GET",
+      headers,
+    });
+    const response = new Response(result.body, result);
+    response.headers.set("X-Robots-Tag", "noindex");
+    if (result.status === 429) response.headers.set("Retry-After", "600");
+    return response;
   }
   const meta = home ? null : await stub.fetch(address + "?meta");
   const info = meta?.ok ? await meta.json() : null;
@@ -144,10 +204,15 @@ async function handle({ request, env, waitUntil }) {
     const cached = await caches.default.match(key);
     if (cached) return cached;
     const png = await card(info, hd, asset);
+    const ttl = Math.min(
+      3600,
+      Math.floor((info.expiresAt - Date.now()) / 1000),
+    );
+    if (ttl <= 0) return new Response("Report expired", { status: 404 });
     const result = new Response(png, {
       headers: {
         "Content-Type": "image/png",
-        "Cache-Control": "public,max-age=3600",
+        "Cache-Control": "public,max-age=" + ttl + ",must-revalidate",
         "Content-Disposition":
           (hd ? "attachment" : "inline") +
           '; filename="' +
@@ -175,15 +240,26 @@ async function handle({ request, env, waitUntil }) {
       info.counts.open +
       " open, " +
       info.counts.closed +
-      " closed."
+      " closed across " +
+      info.counts.repositories +
+      " repositories. Saved " +
+      new Date(info.updated).toISOString().slice(0, 10) +
+      "."
     : "Explore public pull requests to other people’s GitHub repositories.";
   const html = source
     .replace("<!--SUMMARY-->", safe(summary))
-    .replace("<!--META-->", metadata(url.origin, path, info, preview))
+    .replace("<!--META-->", () => metadata(url.origin, path, info, preview))
     .replace("FEATURED_LOGIN", env.FEATURED_LOGIN);
   return new Response(html, {
     headers: {
       "Content-Type": "text/html;charset=utf-8",
+      Link:
+        '</llms.txt>; rel="describedby"; type="text/plain", </openapi.json>; rel="service-desc"; type="application/json"' +
+        (info
+          ? ", </api/" +
+            info.login +
+            '>; rel="alternate"; type="application/json"'
+          : ""),
       "Cache-Control": "no-store",
     },
   });

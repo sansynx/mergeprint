@@ -3,6 +3,7 @@ import {
   homeTitle,
   profileTitle,
   MAX_PRS,
+  RETENTION_DAYS,
   selectRows,
   stats,
   parseLogin,
@@ -196,8 +197,27 @@ function drawRows() {
         (start + 10 >= items.length ? "disabled" : "") +
         ">Next</button>";
 }
+let expiry;
+function expireReport() {
+  if (!profile?.expiresAt || profile.expiresAt > Date.now()) return;
+  profile = undefined;
+  $("dialog[open]")?.close();
+  $("#report").hidden = true;
+  $("#share").disabled = true;
+  $("#updated").textContent = "";
+  if (!$("form").hasAttribute("aria-busy")) {
+    notice.className = "saved";
+    notice.textContent =
+      "This report expired. Enter a GitHub profile for a fresh lookup.";
+  }
+}
+window.addEventListener("pageshow", expireReport);
+document.addEventListener("visibilitychange", expireReport);
 function draw(data) {
   profile = data;
+  clearTimeout(expiry);
+  if (data.expiresAt)
+    expiry = setTimeout(expireReport, Math.max(0, data.expiresAt - Date.now()));
   const { login, name, avatar, rows, updated } = data;
   const { counts, repos } = stats(rows);
   document.title = location.pathname === "/" ? homeTitle : profileTitle(login);
@@ -236,14 +256,18 @@ function draw(data) {
   drawRows();
   $("#updated").textContent =
     "Saved " +
-    date(updated, {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }) +
-    " UTC";
+    date(updated, { month: "short", day: "numeric" }) +
+    (data.expiresAt
+      ? " · Expires " +
+        date(data.expiresAt, {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }) +
+        " UTC"
+      : "");
   $("#report").hidden = false;
   fitName();
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
@@ -273,6 +297,7 @@ function fail(message) {
   input.setAttribute("aria-invalid", "true");
   input.focus();
 }
+$("#retention").textContent = RETENTION_DAYS;
 $("#limit").textContent = MAX_PRS.toLocaleString("en-US");
 function saved(data) {
   const age = Math.max(0, Math.floor((Date.now() - data.updated) / 60000));
@@ -288,6 +313,7 @@ function saved(data) {
 }
 async function load(login, push = false) {
   request?.abort();
+  $("#welcome").hidden = true;
   const current = (request = new AbortController());
   input.removeAttribute("aria-invalid");
   notice.className = "loading";
@@ -298,7 +324,10 @@ async function load(login, push = false) {
   try {
     let data,
       hit = false;
-    if (profile?.login.toLowerCase() === login) {
+    if (
+      profile?.login.toLowerCase() === login &&
+      (!profile.expiresAt || profile.expiresAt > Date.now())
+    ) {
       data = profile;
       hit = true;
     } else {
@@ -306,6 +335,12 @@ async function load(login, push = false) {
       data = await res.json();
       hit = res.ok;
       if (!hit) {
+        if (!push && location.pathname === "/") {
+          notice.textContent = "";
+          notice.className = "";
+          $("#welcome").hidden = false;
+          return;
+        }
         if (!data.absent)
           return fail(
             data.error ||
@@ -349,9 +384,7 @@ async function load(login, push = false) {
             await new Promise((resolve) => setTimeout(resolve, 1200));
           } else
             notice.textContent =
-              "@" +
-              login +
-              " · Checked " +
+              "Checked " +
               data.received.toLocaleString("en-US") +
               " of " +
               data.total.toLocaleString("en-US") +
@@ -393,6 +426,7 @@ function route() {
     location.pathname.slice(1) || document.body.dataset.example,
   );
   $("#report").hidden = true;
+  $("#updated").textContent = "";
   $("dialog[open]")?.close();
   $("#share").disabled = true;
   if (login) load(login);

@@ -33,7 +33,8 @@
     </header>
     <main class="wrap">
       <noscript
-        ><p>
+        ><h1>Mergeprint · GitHub contributions</h1>
+        <p>
           <!--SUMMARY-->
           Enable JavaScript for charts and profile searches.
         </p></noscript
@@ -58,7 +59,17 @@
         </button>
       </form>
       <div id="verify" hidden></div>
-      <p id="notice" role="status"></p>
+      <div class="feedback">
+        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <p id="notice" role="status"></p>
+      </div>
+      <section id="welcome" hidden>
+        <h1>Beyond your own repos.</h1>
+        <p>
+          Enter a GitHub username to see where your pull requests landed, what’s
+          still open and which projects you’ve contributed to.
+        </p>
+      </section>
       <div id="report" hidden>
         <p id="coverage" hidden></p>
         <section class="print" aria-label="Contribution summary">
@@ -156,8 +167,9 @@
         all three statuses.
       </p>
       <p class="fine">
-        We save reports permanently. Reopening a report shows the original
-        snapshot without using more credits. For larger profiles, we include the
+        Reports stay available for <span id="retention"></span> days from the
+        first lookup. Opening a saved report uses no credits. After it expires,
+        a new lookup checks GitHub again. For larger profiles, we include the
         newest <span id="limit"></span> PRs by creation date.
       </p>
     </dialog>
@@ -167,6 +179,7 @@
         <button class="close" aria-label="Close" data-icon="close"></button>
       </div>
       <div id="frame">
+        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
         <img id="card" alt="Contribution card" width="1200" height="630" />
       </div>
       <p class="share-note">Share the full report or save a 2400 × 1260 PNG.</p>

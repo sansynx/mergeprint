@@ -46,8 +46,10 @@ export function chart(rows, months, now = new Date()) {
     }
   return bins;
 }
+export const RETENTION_DAYS = 15;
 export const MAX_PRS = 10_000;
-export const homeTitle = "Mergeprint — Your open source contributions";
+export const homeTitle =
+  "Mergeprint — GitHub pull requests in external repositories";
 export const profileTitle = (login) =>
   "@" + login + " · GitHub contributions | Mergeprint";
 

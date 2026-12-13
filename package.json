@@ -20,6 +20,8 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "esbuild": "^0.28.2",
+    "miniflare": "^5.20261208.1",
     "playwright": "^1.66.0",
     "prettier": "^3.10.2",
     "wawoff2": "^2.0.1",
