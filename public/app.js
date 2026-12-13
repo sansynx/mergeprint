@@ -6,7 +6,6 @@ import {
   RETENTION_DAYS,
   reportExpiry,
   REFRESH_MS,
-  printName,
   selectRows,
   stats,
   parseLogin,
@@ -537,13 +536,6 @@ document.querySelectorAll("dialog").forEach((dialog) => {
       dialog.close();
   };
 });
-let edition = printName(new URL(location.href).searchParams.get("print"));
-$("#editions").onclick = (e) => {
-  const option = e.target.closest("[data-print]");
-  if (!option || option.dataset.print === edition) return;
-  edition = printName(option.dataset.print);
-  showCard();
-};
 const frame = $("#frame"),
   preview = $("#card"),
   download = $("#download");
@@ -552,15 +544,7 @@ function showCard() {
   frame.setAttribute("aria-busy", "true");
   download.removeAttribute("href");
   download.setAttribute("aria-disabled", "true");
-  for (const el of document.querySelectorAll("[data-print]"))
-    el.setAttribute("aria-pressed", el.dataset.print === edition);
-  const path =
-    "/card/" +
-    profile.login +
-    ".png?v=" +
-    profile.updated +
-    "&print=" +
-    edition;
+  const path = "/card/" + profile.login + ".png?v=" + profile.updated;
   preview.onload = () => {
     frame.removeAttribute("aria-busy");
     download.href = path + "&size=2x";
@@ -573,14 +557,10 @@ function showCard() {
   };
   preview.src = path;
   preview.alt = "External pull request report for " + profile.login;
-  download.download = profile.login + "-mergeprint-" + edition + ".png";
+  download.download = profile.login + "-mergeprint.png";
   $("#native-share").hidden = !navigator.share;
 }
-const profileUrl = () =>
-  location.origin +
-  "/" +
-  profile.login +
-  (edition === "summit" ? "" : "?print=" + edition);
+const profileUrl = () => location.origin + "/" + profile.login;
 $("#copy").onclick = async () => {
   try {
     await navigator.clipboard.writeText(profileUrl());

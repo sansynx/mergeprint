@@ -3,7 +3,6 @@ import {
   homeTitle,
   profileTitle,
   reportExpiry,
-  printName,
 } from "../public/common.js";
 import { discovery } from "../discovery.mjs";
 import { card } from "../card.mjs";
@@ -20,7 +19,7 @@ async function readMeta(stub, address) {
   report.expiresAt = reportExpiry(report);
   return report.expiresAt > Date.now() ? report : null;
 }
-function metadata(origin, path, profile, preview, print) {
+function metadata(origin, path, profile, preview) {
   const title = profile ? profileTitle(profile.login) : homeTitle;
   const description = profile
     ? "@" +
@@ -41,11 +40,7 @@ function metadata(origin, path, profile, preview, print) {
   const img =
     origin +
     (profile
-      ? "/card/" +
-        profile.login +
-        ".png?v=" +
-        profile.updated +
-        (print === "summit" ? "" : "&print=" + print)
+      ? "/card/" + profile.login + ".png?v=" + profile.updated
       : "/social.png");
   const pairs = {
     description: description,
@@ -170,7 +165,6 @@ async function handle({ request, env, waitUntil }) {
       ? env.ASSETS.fetch(request)
       : new Response("Profile not found", { status: 404 });
   const login = user.toLowerCase();
-  const print = printName(url.searchParams.get("print"));
   const stub = env.REPORTS.getByName("profile:" + login);
   const address = "https://store/" + login;
   if (api) {
@@ -252,16 +246,14 @@ async function handle({ request, env, waitUntil }) {
       url.origin +
         "/card/" +
         login +
-        ".png?design=3&print=" +
-        print +
-        "&size=" +
+        ".png?design=4&size=" +
         (hd ? "2x" : "1x") +
         "&v=" +
         info.updated,
     );
     const cached = await caches.default.match(key);
     if (cached) return cached;
-    const png = await card(info, hd, asset, print);
+    const png = await card(info, hd, asset);
     const ttl = Math.min(
       3600,
       Math.floor((info.expiresAt - Date.now()) / 1000),
@@ -275,9 +267,7 @@ async function handle({ request, env, waitUntil }) {
           (hd ? "attachment" : "inline") +
           '; filename="' +
           login +
-          "-mergeprint" +
-          (print === "summit" ? "" : "-" + print) +
-          '.png"',
+          '-mergeprint.png"',
       },
     });
     waitUntil(caches.default.put(key, result.clone()));
@@ -307,9 +297,7 @@ async function handle({ request, env, waitUntil }) {
     : "Explore public pull requests to other people’s GitHub repositories";
   const html = source
     .replace("<!--SUMMARY-->", safe(summary))
-    .replace("<!--META-->", () =>
-      metadata(url.origin, path, info, preview, print),
-    )
+    .replace("<!--META-->", () => metadata(url.origin, path, info, preview))
     .replace(
       'data-example="FEATURED_LOGIN"',
       'data-example="' + safe(env.FEATURED_LOGIN) + '"',

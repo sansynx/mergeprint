@@ -2,7 +2,7 @@
 
 [Open Mergeprint](https://mergeprint.pages.dev) to see public GitHub pull requests authored in repositories owned by other accounts
 
-Paste a username or profile link, explore the merge chart, filter PRs and share a Summit, Relay or Tide print
+Paste a username or profile link, explore the merge chart, filter PRs and share your contribution card
 
 ## Run locally
 
@@ -63,8 +63,6 @@ The default limits in `cache.jsonc` allow 12 verification attempts per minute pe
 ## Sharing and discovery
 
 Use a profile link for the whole report or download a 2400 × 1260 PNG
-
-The optional print parameter selects the artwork in social previews
 
 Saved reports include canonical links, structured data and a JSON alternate
 

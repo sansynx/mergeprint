@@ -61,5 +61,3 @@ export function selectRows(rows, filter, order) {
 }
 
 export const REFRESH_MS = 24 * 60 * 60 * 1000;
-export const prints = ["summit", "relay", "tide"];
-export const printName = (name) => (prints.includes(name) ? name : prints[0]);

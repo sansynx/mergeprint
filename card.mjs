@@ -1,4 +1,3 @@
-import { palette } from "./prints.mjs";
 import { Resvg, initWasm } from "@resvg/resvg-wasm";
 import wasm from "@resvg/resvg-wasm/index_bg.wasm";
 
@@ -21,10 +20,10 @@ async function image(res) {
     base64(new Uint8Array(await res.arrayBuffer()))
   );
 }
-export async function card(info, hd, asset, style = "summit") {
+export async function card(info, hd, asset) {
   ready ??= initWasm(wasm);
   const [background, avatar, font] = await Promise.all([
-    asset("/print-" + style + (hd ? "-hd" : "") + ".png").then(image),
+    asset(hd ? "/print-summit-hd.png" : "/print-summit.png").then(image),
     fetch("https://avatars.githubusercontent.com/u/" + info.avatar + "?s=360", {
       signal: AbortSignal.timeout(4000),
     })
@@ -33,7 +32,7 @@ export async function card(info, hd, asset, style = "summit") {
     asset("/display.ttf").then((r) => r.arrayBuffer()),
     ready,
   ]);
-  const fg = palette[style].ink;
+  const fg = "#141410";
   const text = (value, x, y, size, fill = fg, anchor = "start") =>
     '<text x="' +
     x +
@@ -107,7 +106,7 @@ export async function card(info, hd, asset, style = "summit") {
           150 + i * 300,
           518,
           Math.min(105, Math.floor(345 / String(info.counts[k]).length)),
-          i === 0 && style === "relay" ? palette[style].paper : fg,
+          fg,
           "middle",
         ),
       )
