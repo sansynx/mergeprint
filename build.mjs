@@ -1,8 +1,17 @@
 import { cpSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { createCanvas, GlobalFonts, loadImage } from "@napi-rs/canvas";
+import { build } from "esbuild";
 import wawoff2 from "wawoff2";
 rmSync("dist", { recursive: true, force: true });
 cpSync("public", "dist", { recursive: true });
+// Keep module exports in sync even when separate edge locations change versions.
+await build({
+  entryPoints: ["public/app.js"],
+  bundle: true,
+  minify: true,
+  format: "esm",
+  outfile: "dist/app.js",
+});
 const fonts = {
   archivo: "@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2",
   plex: "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2",

@@ -4,6 +4,7 @@ import {
   profileTitle,
   MAX_PRS,
   RETENTION_DAYS,
+  reportExpiry,
   selectRows,
   stats,
   parseLogin,
@@ -214,6 +215,7 @@ function expireReport() {
 window.addEventListener("pageshow", expireReport);
 document.addEventListener("visibilitychange", expireReport);
 function draw(data) {
+  data.expiresAt = reportExpiry(data);
   profile = data;
   clearTimeout(expiry);
   if (data.expiresAt)

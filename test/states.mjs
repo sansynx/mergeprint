@@ -37,6 +37,7 @@ try {
           updated,
           total: rows.length,
           available: 12754,
+          expiresAt: Date.now() + 86400000,
         },
       });
     }

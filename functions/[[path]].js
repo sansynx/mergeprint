@@ -1,4 +1,9 @@
-import { validLogin, homeTitle, profileTitle } from "../public/common.js";
+import {
+  validLogin,
+  homeTitle,
+  profileTitle,
+  reportExpiry,
+} from "../public/common.js";
 import { discovery } from "../discovery.mjs";
 import { card } from "../card.mjs";
 
@@ -6,6 +11,14 @@ const policy =
   "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' https://github.com https://avatars.githubusercontent.com; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'";
 const safe = (s) =>
   s.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+// During a rolling deployment, a Durable Object may still return the old schema.
+async function readMeta(stub, address) {
+  const result = await stub.fetch(address + "?meta");
+  if (!result.ok) return null;
+  const report = await result.json();
+  report.expiresAt = reportExpiry(report);
+  return report.expiresAt > Date.now() ? report : null;
+}
 function metadata(origin, path, profile, preview) {
   const title = profile ? profileTitle(profile.login) : homeTitle;
   const description = profile
@@ -132,10 +145,10 @@ async function handle({ request, env, waitUntil }) {
   if (path === "/sitemap.xml") {
     // Publish the featured example without exposing an index of visitors’ searches.
     const featured = env.FEATURED_LOGIN.toLowerCase();
-    const entry = await env.REPORTS.getByName("profile:" + featured).fetch(
-      "https://store/" + featured + "?meta",
+    const report = await readMeta(
+      env.REPORTS.getByName("profile:" + featured),
+      "https://store/" + featured,
     );
-    const report = entry.ok ? await entry.json() : null;
     const item = report
       ? `<url><loc>${url.origin}/${report.login}</loc><lastmod>${new Date(report.updated).toISOString()}</lastmod></url>`
       : "";
@@ -187,8 +200,7 @@ async function handle({ request, env, waitUntil }) {
     if (result.status === 429) response.headers.set("Retry-After", "600");
     return response;
   }
-  const meta = home ? null : await stub.fetch(address + "?meta");
-  const info = meta?.ok ? await meta.json() : null;
+  const info = home ? null : await readMeta(stub, address);
   if (pic) {
     if (!info) return new Response("Report not yet created", { status: 404 });
     const hd = url.searchParams.get("size") === "2x";
@@ -249,7 +261,10 @@ async function handle({ request, env, waitUntil }) {
   const html = source
     .replace("<!--SUMMARY-->", safe(summary))
     .replace("<!--META-->", () => metadata(url.origin, path, info, preview))
-    .replace("FEATURED_LOGIN", env.FEATURED_LOGIN);
+    .replace(
+      'data-example="FEATURED_LOGIN"',
+      'data-example="' + safe(env.FEATURED_LOGIN) + '"',
+    );
   return new Response(html, {
     headers: {
       "Content-Type": "text/html;charset=utf-8",

@@ -47,6 +47,8 @@ export function chart(rows, months, now = new Date()) {
   return bins;
 }
 export const RETENTION_DAYS = 15;
+export const reportExpiry = (report) =>
+  report.expiresAt ?? report.updated + RETENTION_DAYS * 86_400_000;
 export const MAX_PRS = 10_000;
 export const homeTitle =
   "Mergeprint — GitHub pull requests in external repositories";
