@@ -606,6 +606,8 @@ dialog p {
   margin-top: 18px;
 }
 .share-actions > * {
+  white-space: nowrap;
+  text-align: center;
   flex: 1;
   min-height: 46px;
   border: var(--rule);
