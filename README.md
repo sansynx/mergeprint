@@ -1,9 +1,45 @@
-# Mergeprint
+<p align="center">
+  <img src="public/mark.svg" width="72" height="72" alt="">
+</p>
 
-See which of your pull requests landed in public GitHub repos outside your own account\
-Paste a GitHub handle or profile URL to explore your merge history and share your stats
+<h1 align="center">Mergeprint</h1>
 
-[Try Mergeprint](https://mergeprint.pages.dev) · [Example report](https://mergeprint.pages.dev/sansynx) · [Read-only API](https://mergeprint.pages.dev/openapi.json)
+<p align="center">
+  See where you’ve contributed on GitHub outside your own repos<br>
+  Explore your merge history and share your stats as a card
+</p>
+
+<p align="center">
+  <a href="https://mergeprint.pages.dev">Try Mergeprint</a> ·
+  <a href="https://mergeprint.pages.dev/sansynx">Example report</a> ·
+  <a href="https://mergeprint.pages.dev/openapi.json">Read-only API</a>
+</p>
+
+## How it works
+
+Paste a GitHub handle or profile URL to see merged, open and closed pull requests across public repositories
+
+<p align="center">
+  <img src="docs/architecture.svg" width="680" alt="The browser asks Cloudflare Pages for a report or PNG card — Pages checks the edge cache and calls the Worker, which reads SQLite or verifies a lookup with Turnstile and fetches GitHub data through Context">
+</p>
+
+| Component | Role |
+| --- | --- |
+| [Browser](public/app.js) | Draws the merge chart and filters saved PRs without another request |
+| [Cloudflare Pages](functions/%5B%5Bpath%5D%5D.js) | Serves the site and report API, checking the edge cache before calling the Worker for saved reports |
+| [Report Worker](store.mjs) | Uses a Durable Object per profile to share work across requests and store reports in SQLite |
+| [Turnstile](verify.mjs) | Verifies new lookups and refreshes before the Worker spends credits |
+| [Context](context.mjs) and [GitHub](data.mjs) | Context fetches the public profile and PR search results from the GitHub API in batches |
+| [PNG card](card.mjs) | Renders saved stats at 1200 × 630 for previews and 2400 × 1260 for downloads |
+
+Opening a saved report skips Turnstile and Context, even when the edge cache is empty
+
+<details>
+<summary>Update the architecture diagram</summary>
+
+After `npm ci`, edit the [Pele source](docs/architecture.mjs) and run `npm run diagram` to regenerate the SVG
+
+</details>
 
 ## What counts
 
@@ -27,8 +63,6 @@ This checks formatting, runs the tests, builds the web assets and compiles the P
 The tests simulate GitHub results and local storage without API keys or paid requests
 
 ## Run locally
-
-Mergeprint uses Cloudflare Pages for the site and a private Worker with SQLite-backed Durable Objects for reports
 
 For live lookups, create `~/.config/oss-print/local.env` with permissions `0600` and fill in the values below using your [Context](https://context.dev) API key and a matching pair of [Cloudflare Turnstile test keys](https://developers.cloudflare.com/turnstile/troubleshooting/testing/)
 

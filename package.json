@@ -12,8 +12,9 @@
     "build": "node build.mjs",
     "store": "wrangler dev -c cache.jsonc --port 8789",
     "deploy": "npm run build && wrangler deploy -c cache.jsonc && wrangler pages deploy dist --branch main",
-    "format:check": "prettier --check \"*.mjs\" \"*.jsonc\" \"test/*.mjs\" \"public/*.{js,css,html}\" \"functions/*.js\" \"package.json\" \".github/workflows/*.yml\"",
-    "check": "npm run format:check && npm test && npm run build && wrangler pages functions build --outdir .cache/functions"
+    "format:check": "prettier --check \"*.mjs\" \"docs/*.mjs\" \"*.jsonc\" \"test/*.mjs\" \"public/*.{js,css,html}\" \"functions/*.js\" \"package.json\" \".github/workflows/*.yml\"",
+    "check": "npm run format:check && npm test && npm run build && wrangler pages functions build --outdir .cache/functions",
+    "diagram": "node docs/architecture.mjs"
   },
   "type": "module",
   "dependencies": {
@@ -27,6 +28,7 @@
     "@axe-core/playwright": "^4.14.1",
     "esbuild": "^0.28.2",
     "miniflare": "^5.20261208.1",
+    "pele": "1.13.0",
     "playwright": "^1.66.0",
     "prettier": "^3.10.2",
     "wawoff2": "^2.0.1",

@@ -22,3 +22,5 @@ jobs:
           cache: npm
       - run: npm ci --no-fund --no-audit
       - run: npm run check
+      - name: Verify the architecture diagram
+        run: npm run diagram && git diff --exit-code -- docs/architecture.svg
