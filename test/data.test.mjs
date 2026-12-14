@@ -1,4 +1,5 @@
 import test from "node:test";
+import { verifyLookup } from "../verify.mjs";
 import assert from "node:assert/strict";
 import { parseLogin, stats, chart, selectRows } from "../public/common.js";
 import { summarize, advance, complete } from "../data.mjs";
@@ -146,7 +147,6 @@ test("sorting preserves all statuses and never mutates cached rows", () => {
   assert.equal(rows[0].n, 4);
 });
 
-import { verifyLookup } from "../verify.mjs";
 test("only accepts verified tokens for the expected site, action and username", async () => {
   const config = { TURNSTILE_HOST: "unit.example", TURNSTILE_SECRET: "test" };
   const ok = {

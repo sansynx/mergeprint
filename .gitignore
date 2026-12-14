@@ -1,6 +1,8 @@
 node_modules/
 .cache/
 .env*
+*.env
+*.pem
 *.key
 artifacts/
 .dev.vars*
@@ -13,3 +15,9 @@ dist/
 *.mp4
 *.mov
 *.webm
+
+# Local editor and test output
+.DS_Store
+coverage/
+playwright-report/
+test-results/

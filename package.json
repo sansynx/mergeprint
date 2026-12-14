@@ -1,14 +1,19 @@
 {
   "name": "oss-print",
   "version": "1.0.0",
-  "description": "External GitHub pull request reports and shareable cards using Context.dev",
+  "description": "Track public pull requests outside your own GitHub repos and share your contribution stats",
+  "homepage": "https://mergeprint.pages.dev",
+  "repository": "github:sansynx/oss-print",
+  "license": "MIT",
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "start": "wrangler pages dev --port 3891",
     "e2e": "node test/e2e.mjs",
     "build": "node build.mjs",
     "store": "wrangler dev -c cache.jsonc --port 8789",
-    "deploy": "npm run build && wrangler deploy -c cache.jsonc && wrangler pages deploy dist --branch main"
+    "deploy": "npm run build && wrangler deploy -c cache.jsonc && wrangler pages deploy dist --branch main",
+    "format:check": "prettier --check \"*.mjs\" \"*.jsonc\" \"test/*.mjs\" \"public/*.{js,css,html}\" \"functions/*.js\" \"package.json\" \".github/workflows/*.yml\"",
+    "check": "npm run format:check && npm test && npm run build && wrangler pages functions build --outdir .cache/functions"
   },
   "type": "module",
   "dependencies": {

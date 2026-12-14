@@ -46,6 +46,20 @@ try {
   console.log(
     "Single card, HD download, clean share URL and legacy social links passed",
   );
+  // Hold the local widget open so a test key cannot start a paid lookup
+  if (new URL(base).hostname === "localhost") {
+    await page.route("**/api/mergeprint-check-layout-67101", (route) =>
+      route.fulfill({ status: 404, json: { absent: true, sitekey: "test" } }),
+    );
+    await page.addInitScript(() => {
+      window.turnstile = {
+        render() {
+          return "layout";
+        },
+        remove() {},
+      };
+    });
+  }
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
     await page.goto(base + "/mergeprint-check-layout-67101");

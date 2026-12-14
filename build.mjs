@@ -1,9 +1,17 @@
-import { cpSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  rmSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { createCanvas, GlobalFonts, loadImage } from "@napi-rs/canvas";
 import { build } from "esbuild";
 import wawoff2 from "wawoff2";
 rmSync("dist", { recursive: true, force: true });
-cpSync("public", "dist", { recursive: true });
+mkdirSync("dist");
+for (const file of ["index.html", "style.css", "mark.svg"])
+  copyFileSync("public/" + file, "dist/" + file);
 // Keep module exports in sync even when separate edge locations change versions
 await build({
   entryPoints: ["public/app.js"],
@@ -18,13 +26,19 @@ const fonts = {
   display:
     "@fontsource/archivo-black/files/archivo-black-latin-400-normal.woff2",
 };
+const fontLicenses = [];
 for (const [name, file] of Object.entries(fonts)) {
+  const family = file.split("/files/")[0];
+  fontLicenses.push(
+    readFileSync("node_modules/" + family + "/LICENSE", "utf8").trim(),
+  );
   const bytes = readFileSync("node_modules/" + file);
   GlobalFonts.register(bytes, name);
   if (name === "display")
     writeFileSync("dist/display.ttf", await wawoff2.decompress(bytes));
   else writeFileSync("dist/" + name + ".woff2", bytes);
 }
+writeFileSync("dist/font-licenses.txt", fontLicenses.join("\n\n") + "\n");
 const ink = "#141410",
   paper = "#f6f5ed",
   orange = "#ff5927";
@@ -58,7 +72,6 @@ m.arc(1208, 255, 214, 0, Math.PI * 2);
 m.fill();
 m.restore();
 writeFileSync("dist/summit.webp", mountain.toBuffer("image/webp", 89));
-rmSync("dist/ridge.webp");
 function art(home = false, scale = 1) {
   const canvas = createCanvas(1200 * scale, 630 * scale),
     c = canvas.getContext("2d");
